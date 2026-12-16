@@ -43,8 +43,9 @@ heat capacities or speed of sound.
   published inconsistency limits where the equations meet (Tables 43 and 44).
 - 273.15 K to 1073.15 K up to 100 MPa, and 1073.15 K to 2273.15 K up to 50 MPa. States outside this
   range, including NaN or infinite inputs, throw `IapwsIf97\Exceptions\OutOfRangeException`; a vapor
-  quality outside 0 to 1 throws `InvalidArgumentException`; and a solver that fails to converge
-  throws `IapwsIf97\Exceptions\ConvergenceException`.
+  quality outside 0 to 1 throws `IapwsIf97\Exceptions\InvalidArgumentException`; and a solver that
+  fails to converge throws `IapwsIf97\Exceptions\ConvergenceException`. All three implement
+  `IapwsIf97\Exceptions\ExceptionInterface`, so one `catch` handles any of them.
 - Pressure-enthalpy and pressure-entropy states are solved from the basic equations instead of
   the IF97 backward equations. They're consistent with the basic equations everywhere, including
   region 3, and differ from the backward equations by less than their 25 mK tolerance.

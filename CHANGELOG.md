@@ -19,5 +19,5 @@ First release.
   and two-phase mixtures.
 - `OutOfRangeException` for states outside the range of validity, including NaN and infinite inputs,
   `InvalidArgumentException` for a vapor quality outside 0 to 1, and `ConvergenceException` when a
-  solver fails to converge.
+  solver fails to converge, all implementing `ExceptionInterface`.
 - PHPStan at the maximum level in CI.

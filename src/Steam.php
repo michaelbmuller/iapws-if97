@@ -8,6 +8,7 @@ use IapwsIf97\Equations\Region2;
 use IapwsIf97\Equations\Region3;
 use IapwsIf97\Equations\Region4;
 use IapwsIf97\Equations\Region5;
+use IapwsIf97\Exceptions\InvalidArgumentException;
 use IapwsIf97\Exceptions\OutOfRangeException;
 use IapwsIf97\Support\RootFinder;
 
@@ -222,7 +223,7 @@ final class Steam
     private static function assertQuality(float $quality): void
     {
         if (! ($quality >= 0.0 && $quality <= 1.0)) {
-            throw new \InvalidArgumentException('Vapor quality '.var_export($quality, true).' is outside 0 to 1.');
+            throw new InvalidArgumentException('Vapor quality '.var_export($quality, true).' is outside 0 to 1.');
         }
     }
 }

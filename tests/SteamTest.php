@@ -3,6 +3,8 @@
 namespace IapwsIf97\Tests;
 
 use IapwsIf97\Constants;
+use IapwsIf97\Exceptions\ExceptionInterface;
+use IapwsIf97\Exceptions\InvalidArgumentException;
 use IapwsIf97\Exceptions\OutOfRangeException;
 use IapwsIf97\Region;
 use IapwsIf97\Steam;
@@ -182,9 +184,31 @@ class SteamTest extends TestCase
 
     public function test_it_rejects_vapor_quality_outside_zero_to_one(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
 
         Steam::fromTemperatureAndQuality(400.0, 1.5);
+    }
+
+    /**
+     * @return array<string, array{callable(): mixed}>
+     */
+    public static function invalidCalls(): array
+    {
+        return [
+            'out of range' => [fn () => Steam::fromPressureAndTemperature(1.0, 200.0)],
+            'invalid argument' => [fn () => Steam::fromPressureAndQuality(1.0, 2.0)],
+        ];
+    }
+
+    /**
+     * @param  callable(): mixed  $call
+     */
+    #[DataProvider('invalidCalls')]
+    public function test_package_exceptions_share_an_interface(callable $call): void
+    {
+        $this->expectException(ExceptionInterface::class);
+
+        $call();
     }
 
     /**
@@ -197,7 +221,7 @@ class SteamTest extends TestCase
             'NaN temperature' => [fn () => Steam::fromPressureAndTemperature(1.0, NAN), OutOfRangeException::class],
             'NaN enthalpy' => [fn () => Steam::fromPressureAndEnthalpy(1.0, NAN), OutOfRangeException::class],
             'infinite entropy' => [fn () => Steam::fromPressureAndEntropy(1.0, INF), OutOfRangeException::class],
-            'NaN quality' => [fn () => Steam::fromPressureAndQuality(1.0, NAN), \InvalidArgumentException::class],
+            'NaN quality' => [fn () => Steam::fromPressureAndQuality(1.0, NAN), InvalidArgumentException::class],
             'NaN saturation temperature' => [fn () => Steam::saturationPressure(NAN), OutOfRangeException::class],
             'NaN saturation pressure' => [fn () => Steam::saturationTemperature(NAN), OutOfRangeException::class],
         ];
