@@ -1,0 +1,56 @@
+# IAPWS-IF97 for PHP
+
+Thermodynamic properties of water and steam from the IAPWS Industrial Formulation 1997
+([R7-97(2012)](https://iapws.org/technical-guidance/release/IF97-Rev)), with no dependencies.
+
+```bash
+composer require michaelbmuller/iapws-if97
+```
+
+## Usage
+
+```php
+use IapwsIf97\Steam;
+
+$state = Steam::fromPressureAndTemperature(pressure: 3.0, temperature: 500.0);
+
+$state->region;               // Region::CompressedLiquid
+$state->specificEnthalpy;     // 975.542 kJ/kg
+$state->density;              // 831.66 kg/m³
+
+Steam::fromPressureAndEnthalpy(1.0, 2500.0)->quality; // 0.862 (two-phase)
+Steam::fromPressureAndEntropy(10.0, 6.5);
+Steam::fromPressureAndQuality(0.101325, 1.0);
+Steam::fromTemperatureAndQuality(373.15, 0.0);
+[$liquid, $vapor] = Steam::saturatedStatesAtPressure(20.0);
+Steam::saturationPressure(373.15);
+Steam::saturationTemperature(0.101325);
+```
+
+Units are MPa, K, kJ/kg, kJ/(kg·K), m³/kg, kg/m³, and m/s. Each `State` has the pressure,
+temperature, specific volume, density, specific internal energy, enthalpy, entropy, isobaric and
+isochoric heat capacities, speed of sound, region, and vapor quality. Two-phase states have no
+heat capacities or speed of sound.
+
+## Coverage
+
+- Basic equations for regions 1, 2, 3, and 5, the saturation line (region 4), and the B23 boundary,
+  checked against every computer-program verification table in the release.
+- 273.15 K to 1073.15 K up to 100 MPa, and 1073.15 K to 2273.15 K up to 50 MPa. States outside this
+  range throw `IapwsIf97\Exceptions\OutOfRangeException`.
+- Pressure-enthalpy and pressure-entropy states are solved from the basic equations instead of
+  the IF97 backward equations. They're consistent with the basic equations everywhere, including
+  region 3, and differ from the backward equations by less than their 25 mK tolerance.
+
+Not included: the metastable-vapor equation, the IF97 backward equations, and the supplementary
+releases (transport properties, p(h,s), v(p,T) for region 3).
+
+## Testing
+
+```bash
+composer test
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

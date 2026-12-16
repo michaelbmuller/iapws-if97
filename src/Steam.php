@@ -1,0 +1,223 @@
+<?php
+
+namespace IapwsIf97;
+
+use IapwsIf97\Equations\Boundary23;
+use IapwsIf97\Equations\Region1;
+use IapwsIf97\Equations\Region2;
+use IapwsIf97\Equations\Region3;
+use IapwsIf97\Equations\Region4;
+use IapwsIf97\Equations\Region5;
+use IapwsIf97\Exceptions\OutOfRangeException;
+use IapwsIf97\Support\RootFinder;
+
+/**
+ * Water and steam properties from IAPWS-IF97.
+ *
+ * Units: pressure MPa, temperature K, specific enthalpy kJ/kg, specific entropy kJ/(kg·K).
+ *
+ * States at pressure and enthalpy or entropy are solved from the basic equations rather than
+ * the IF97 backward equations, so they are consistent with the basic equations to within the
+ * solver tolerance everywhere, including region 3.
+ */
+final class Steam
+{
+    /** Temperature tolerance of the pressure-enthalpy and pressure-entropy solvers, K. */
+    private const float TEMPERATURE_TOLERANCE = 1e-9;
+
+    /**
+     * Properties at pressure (MPa) and temperature (K).
+     *
+     * On the saturation line itself, below 623.15 K, the saturated liquid is returned.
+     */
+    public static function fromPressureAndTemperature(float $pressure, float $temperature): State
+    {
+        return match (self::region($pressure, $temperature)) {
+            Region::CompressedLiquid => Region1::state($pressure, $temperature),
+            Region::SuperheatedVapor => Region2::state($pressure, $temperature),
+            Region::NearCritical => Region3::state($pressure, $temperature),
+            Region::HighTemperature => Region5::state($pressure, $temperature),
+        };
+    }
+
+    /**
+     * Properties at pressure (MPa) and specific enthalpy (kJ/kg).
+     */
+    public static function fromPressureAndEnthalpy(float $pressure, float $enthalpy): State
+    {
+        return self::solveTemperature($pressure, $enthalpy, fn (State $state): float => $state->specificEnthalpy, 'enthalpy');
+    }
+
+    /**
+     * Properties at pressure (MPa) and specific entropy (kJ/(kg·K)).
+     */
+    public static function fromPressureAndEntropy(float $pressure, float $entropy): State
+    {
+        return self::solveTemperature($pressure, $entropy, fn (State $state): float => $state->specificEntropy, 'entropy');
+    }
+
+    /**
+     * Two-phase properties at saturation pressure (MPa) and vapor quality (0 to 1).
+     */
+    public static function fromPressureAndQuality(float $pressure, float $quality): State
+    {
+        self::assertQuality($quality);
+
+        [$liquid, $vapor] = self::saturatedStatesAtPressure($pressure);
+
+        return State::mixture($liquid, $vapor, $quality);
+    }
+
+    /**
+     * Two-phase properties at saturation temperature (K) and vapor quality (0 to 1).
+     */
+    public static function fromTemperatureAndQuality(float $temperature, float $quality): State
+    {
+        self::assertQuality($quality);
+
+        [$liquid, $vapor] = self::saturatedStatesAtTemperature($temperature);
+
+        return State::mixture($liquid, $vapor, $quality);
+    }
+
+    /**
+     * The saturated liquid and saturated vapor at pressure (MPa).
+     *
+     * @return array{State, State}
+     */
+    public static function saturatedStatesAtPressure(float $pressure): array
+    {
+        return self::saturatedStates($pressure, Region4::saturationTemperature($pressure));
+    }
+
+    /**
+     * The saturated liquid and saturated vapor at temperature (K).
+     *
+     * @return array{State, State}
+     */
+    public static function saturatedStatesAtTemperature(float $temperature): array
+    {
+        return self::saturatedStates(Region4::saturationPressure($temperature), $temperature);
+    }
+
+    /**
+     * Saturation pressure (MPa) at temperature (K).
+     */
+    public static function saturationPressure(float $temperature): float
+    {
+        return Region4::saturationPressure($temperature);
+    }
+
+    /**
+     * Saturation temperature (K) at pressure (MPa).
+     */
+    public static function saturationTemperature(float $pressure): float
+    {
+        return Region4::saturationTemperature($pressure);
+    }
+
+    /**
+     * The single-phase region of pressure (MPa) and temperature (K).
+     */
+    public static function region(float $pressure, float $temperature): Region
+    {
+        self::assertPressure($pressure);
+
+        if ($temperature < Constants::MINIMUM_TEMPERATURE || $temperature > Constants::MAXIMUM_TEMPERATURE) {
+            throw new OutOfRangeException("Temperature {$temperature} K is outside 273.15 K to 2273.15 K.");
+        }
+
+        if ($temperature > Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3) {
+            if ($pressure > Constants::MAXIMUM_PRESSURE_REGION_5) {
+                throw new OutOfRangeException("Pressure {$pressure} MPa is above 50 MPa, the limit above 1073.15 K.");
+            }
+
+            return Region::HighTemperature;
+        }
+
+        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
+            return $pressure >= Region4::saturationPressure($temperature)
+                ? Region::CompressedLiquid
+                : Region::SuperheatedVapor;
+        }
+
+        return $pressure > Boundary23::pressure($temperature)
+            ? Region::NearCritical
+            : Region::SuperheatedVapor;
+    }
+
+    /**
+     * @return array{State, State}
+     */
+    private static function saturatedStates(float $pressure, float $temperature): array
+    {
+        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
+            return [Region1::state($pressure, $temperature), Region2::state($pressure, $temperature)];
+        }
+
+        return [Region3::state($pressure, $temperature, liquid: true), Region3::state($pressure, $temperature, liquid: false)];
+    }
+
+    /**
+     * Find the temperature at pressure (MPa) where a property increasing with temperature
+     * matches its target, or the two-phase mixture when the target lies between its
+     * saturated liquid and saturated vapor values.
+     *
+     * @param  callable(State): float  $property
+     */
+    private static function solveTemperature(float $pressure, float $target, callable $property, string $propertyName): State
+    {
+        self::assertPressure($pressure);
+
+        $lower = Constants::MINIMUM_TEMPERATURE;
+        $upper = $pressure > Constants::MAXIMUM_PRESSURE_REGION_5
+            ? Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3
+            : Constants::MAXIMUM_TEMPERATURE;
+        $lowerValue = null;
+        $upperValue = null;
+
+        if ($pressure >= Constants::MINIMUM_SATURATION_PRESSURE && $pressure < Constants::CRITICAL_PRESSURE) {
+            [$liquid, $vapor] = self::saturatedStatesAtPressure($pressure);
+            $liquidValue = $property($liquid);
+            $vaporValue = $property($vapor);
+
+            if ($target >= $liquidValue && $target <= $vaporValue) {
+                return State::mixture($liquid, $vapor, ($target - $liquidValue) / ($vaporValue - $liquidValue));
+            }
+
+            if ($target < $liquidValue) {
+                $upper = $liquid->temperature;
+                $upperValue = $liquidValue;
+            } else {
+                $lower = $vapor->temperature;
+                $lowerValue = $vaporValue;
+            }
+        }
+
+        $valueAt = fn (float $temperature): float => $property(self::fromPressureAndTemperature($pressure, $temperature)) - $target;
+        $lowerValue = $lowerValue === null ? $valueAt($lower) : $lowerValue - $target;
+        $upperValue = $upperValue === null ? $valueAt($upper) : $upperValue - $target;
+
+        if ($lowerValue > 0.0 || $upperValue < 0.0) {
+            throw new OutOfRangeException("Specific {$propertyName} {$target} at {$pressure} MPa is outside the range of IAPWS-IF97.");
+        }
+
+        $temperature = RootFinder::brent($valueAt, $lower, $upper, $lowerValue, $upperValue, self::TEMPERATURE_TOLERANCE);
+
+        return self::fromPressureAndTemperature($pressure, $temperature);
+    }
+
+    private static function assertPressure(float $pressure): void
+    {
+        if ($pressure <= 0.0 || $pressure > Constants::MAXIMUM_PRESSURE) {
+            throw new OutOfRangeException("Pressure {$pressure} MPa is outside 0 MPa to 100 MPa.");
+        }
+    }
+
+    private static function assertQuality(float $quality): void
+    {
+        if ($quality < 0.0 || $quality > 1.0) {
+            throw new \InvalidArgumentException("Vapor quality {$quality} is outside 0 to 1.");
+        }
+    }
+}
