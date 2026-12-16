@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-16
+
 First release.
 
 ### Added
@@ -21,3 +23,6 @@ First release.
   `InvalidArgumentException` for a vapor quality outside 0 to 1, and `ConvergenceException` when a
   solver fails to converge, all implementing `ExceptionInterface`.
 - PHPStan at the maximum level in CI.
+
+[Unreleased]: https://github.com/michaelbmuller/iapws-if97/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/michaelbmuller/iapws-if97/releases/tag/v1.0.0
