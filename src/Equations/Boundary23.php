@@ -4,6 +4,8 @@ namespace IapwsIf97\Equations;
 
 /**
  * Boundary between regions 2 and 3 (B23-equation), IAPWS-IF97 Eqs. (5) and (6) and Table 1.
+ *
+ * @internal Not part of the public API; it may change in any release.
  */
 final class Boundary23
 {

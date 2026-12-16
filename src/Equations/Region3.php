@@ -13,6 +13,8 @@ use IapwsIf97\State;
  *
  * Region 3 is density based, so states at pressure and temperature are found by solving
  * p(ρ, T) = p on the liquid or the vapor branch of the isotherm.
+ *
+ * Only stateAtDensity() is part of the public API.
  */
 final class Region3
 {
@@ -104,6 +106,8 @@ final class Region3
      *
      * Below the critical temperature the liquid branch is used above the saturation pressure
      * and the vapor branch below it, unless a branch is requested.
+     *
+     * @internal Use Steam::fromPressureAndTemperature().
      */
     public static function state(float $pressure, float $temperature, ?bool $liquid = null): State
     {
@@ -112,6 +116,8 @@ final class Region3
 
     /**
      * Density (kg/m³) at pressure (MPa) and temperature (K).
+     *
+     * @internal
      */
     public static function density(float $pressure, float $temperature, ?bool $liquid = null): float
     {
@@ -123,6 +129,11 @@ final class Region3
             : self::vaporDensity($pressure, $temperature);
     }
 
+    /**
+     * The dimensionless Helmholtz free energy and its derivatives at density (kg/m³) and temperature (K).
+     *
+     * @internal
+     */
     public static function helmholtz(float $density, float $temperature): HelmholtzDerivatives
     {
         $delta = $density / Constants::CRITICAL_DENSITY;

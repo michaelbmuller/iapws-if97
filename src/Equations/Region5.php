@@ -7,6 +7,8 @@ use IapwsIf97\State;
 
 /**
  * Basic equation for region 5 (high-temperature steam), IAPWS-IF97 Eqs. (32) to (34) and Tables 37 and 38.
+ *
+ * @internal Not part of the public API; it may change in any release.
  */
 final class Region5
 {

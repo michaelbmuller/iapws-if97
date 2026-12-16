@@ -13,6 +13,9 @@ final readonly class State
 {
     public float $density;
 
+    /**
+     * @internal States come from Steam; constructing one directly is not part of the public API.
+     */
     public function __construct(
         public Region $region,
         public float $pressure,
@@ -31,6 +34,8 @@ final readonly class State
 
     /**
      * Mix a saturated liquid and a saturated vapor state at the given vapor quality.
+     *
+     * @internal Use Steam::fromPressureAndQuality() or Steam::fromTemperatureAndQuality().
      */
     public static function mixture(State $liquid, State $vapor, float $quality): self
     {

@@ -6,6 +6,8 @@ use IapwsIf97\Exceptions\ConvergenceException;
 
 /**
  * Bracketed root finding with Brent's method.
+ *
+ * @internal Not part of the public API; it may change in any release.
  */
 final class RootFinder
 {

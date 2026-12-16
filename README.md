@@ -25,6 +25,10 @@ Steam::fromTemperatureAndQuality(373.15, 0.0);
 [$liquid, $vapor] = Steam::saturatedStatesAtPressure(20.0);
 Steam::saturationPressure(373.15);
 Steam::saturationTemperature(0.101325);
+
+use IapwsIf97\Equations\Region3;
+
+Region3::stateAtDensity(density: 500.0, temperature: 650.0); // region 3 at density and temperature
 ```
 
 Units are MPa, K, kJ/kg, kJ/(kg·K), m³/kg, kg/m³, and m/s. Each `State` has the pressure,
@@ -38,8 +42,9 @@ heat capacities or speed of sound.
   checked against every computer-program verification table in the release and against the
   published inconsistency limits where the equations meet (Tables 43 and 44).
 - 273.15 K to 1073.15 K up to 100 MPa, and 1073.15 K to 2273.15 K up to 50 MPa. States outside this
-  range throw `IapwsIf97\Exceptions\OutOfRangeException`, and a solver that fails to converge throws
-  `IapwsIf97\Exceptions\ConvergenceException`.
+  range, including NaN or infinite inputs, throw `IapwsIf97\Exceptions\OutOfRangeException`; a vapor
+  quality outside 0 to 1 throws `InvalidArgumentException`; and a solver that fails to converge
+  throws `IapwsIf97\Exceptions\ConvergenceException`.
 - Pressure-enthalpy and pressure-entropy states are solved from the basic equations instead of
   the IF97 backward equations. They're consistent with the basic equations everywhere, including
   region 3, and differ from the backward equations by less than their 25 mK tolerance.
@@ -47,10 +52,18 @@ heat capacities or speed of sound.
 Not included: the metastable-vapor equation, the IF97 backward equations, and the supplementary
 releases (transport properties, p(h,s), v(p,T) for region 3).
 
+## Public API
+
+`Steam`, `State`, `Region`, `Constants`, the exceptions, and `Region3::stateAtDensity()` are the
+public API and follow semantic versioning. Everything marked `@internal`, including the other
+equation classes and the `State` constructor, may change in any release.
+
 ## Testing
 
 ```bash
 composer test
+composer analyse
+composer format
 ```
 
 ## License

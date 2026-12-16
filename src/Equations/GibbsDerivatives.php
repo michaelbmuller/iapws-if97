@@ -9,6 +9,8 @@ use IapwsIf97\State;
 /**
  * The dimensionless Gibbs free energy γ(π, τ) and its derivatives, with the property
  * relations of IAPWS-IF97 Tables 3, 12, and 39.
+ *
+ * @internal Not part of the public API; it may change in any release.
  */
 final readonly class GibbsDerivatives
 {

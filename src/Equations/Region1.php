@@ -7,6 +7,8 @@ use IapwsIf97\State;
 
 /**
  * Basic equation for region 1 (compressed liquid), IAPWS-IF97 Eq. (7) and Table 2.
+ *
+ * @internal Not part of the public API; it may change in any release.
  */
 final class Region1
 {

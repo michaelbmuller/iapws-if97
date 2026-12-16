@@ -186,4 +186,40 @@ class SteamTest extends TestCase
 
         Steam::fromTemperatureAndQuality(400.0, 1.5);
     }
+
+    /**
+     * @return array<string, array{callable(): mixed, class-string<\Throwable>}>
+     */
+    public static function nonFiniteInputs(): array
+    {
+        return [
+            'NaN pressure' => [fn () => Steam::fromPressureAndTemperature(NAN, 300.0), OutOfRangeException::class],
+            'NaN temperature' => [fn () => Steam::fromPressureAndTemperature(1.0, NAN), OutOfRangeException::class],
+            'NaN enthalpy' => [fn () => Steam::fromPressureAndEnthalpy(1.0, NAN), OutOfRangeException::class],
+            'infinite entropy' => [fn () => Steam::fromPressureAndEntropy(1.0, INF), OutOfRangeException::class],
+            'NaN quality' => [fn () => Steam::fromPressureAndQuality(1.0, NAN), \InvalidArgumentException::class],
+            'NaN saturation temperature' => [fn () => Steam::saturationPressure(NAN), OutOfRangeException::class],
+            'NaN saturation pressure' => [fn () => Steam::saturationTemperature(NAN), OutOfRangeException::class],
+        ];
+    }
+
+    /**
+     * @param  callable(): mixed  $call
+     * @param  class-string<\Throwable>  $exception
+     */
+    #[DataProvider('nonFiniteInputs')]
+    public function test_it_rejects_non_finite_inputs(callable $call, string $exception): void
+    {
+        $this->expectException($exception);
+
+        $call();
+    }
+
+    public function test_saturation_pressure_at_the_critical_temperature_is_the_critical_pressure(): void
+    {
+        $pressure = Steam::saturationPressure(Constants::CRITICAL_TEMPERATURE);
+
+        $this->assertSame(Constants::CRITICAL_PRESSURE, $pressure);
+        $this->assertEqualsWithDelta(Constants::CRITICAL_TEMPERATURE, Steam::saturationTemperature($pressure), 1e-8);
+    }
 }

@@ -7,6 +7,8 @@ use IapwsIf97\State;
 
 /**
  * Basic equation for region 2 (vapor), IAPWS-IF97 Eqs. (15) to (17) and Tables 10 and 11.
+ *
+ * @internal Not part of the public API; it may change in any release.
  */
 final class Region2
 {

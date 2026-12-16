@@ -31,6 +31,7 @@
     },
     "scripts": {
         "test": "phpunit",
+        "analyse": "phpstan analyse",
         "format": "pint"
     },
     "config": {
@@ -40,6 +41,7 @@
     "prefer-stable": true,
     "require-dev": {
         "laravel/pint": "^1.33",
+        "phpstan/phpstan": "^2.1",
         "phpunit/phpunit": "^12.5 || ^13.5"
     }
 }

@@ -37,6 +37,7 @@ final class Steam
             Region::SuperheatedVapor => Region2::state($pressure, $temperature),
             Region::NearCritical => Region3::state($pressure, $temperature),
             Region::HighTemperature => Region5::state($pressure, $temperature),
+            Region::TwoPhase => throw new \LogicException('A pressure and temperature always select a single-phase region.'),
         };
     }
 
@@ -123,8 +124,8 @@ final class Steam
     {
         self::assertPressure($pressure);
 
-        if ($temperature < Constants::MINIMUM_TEMPERATURE || $temperature > Constants::MAXIMUM_TEMPERATURE) {
-            throw new OutOfRangeException("Temperature {$temperature} K is outside 273.15 K to 2273.15 K.");
+        if (! ($temperature >= Constants::MINIMUM_TEMPERATURE && $temperature <= Constants::MAXIMUM_TEMPERATURE)) {
+            throw new OutOfRangeException('Temperature '.var_export($temperature, true).' K is outside 273.15 K to 2273.15 K.');
         }
 
         if ($temperature > Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3) {
@@ -169,6 +170,10 @@ final class Steam
     {
         self::assertPressure($pressure);
 
+        if (! is_finite($target)) {
+            throw new OutOfRangeException("Specific {$propertyName} ".var_export($target, true)." at {$pressure} MPa is outside the range of IAPWS-IF97.");
+        }
+
         $lower = Constants::MINIMUM_TEMPERATURE;
         $upper = $pressure > Constants::MAXIMUM_PRESSURE_REGION_5
             ? Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3
@@ -209,15 +214,15 @@ final class Steam
 
     private static function assertPressure(float $pressure): void
     {
-        if ($pressure <= 0.0 || $pressure > Constants::MAXIMUM_PRESSURE) {
-            throw new OutOfRangeException("Pressure {$pressure} MPa is outside 0 MPa to 100 MPa.");
+        if (! ($pressure > 0.0 && $pressure <= Constants::MAXIMUM_PRESSURE)) {
+            throw new OutOfRangeException('Pressure '.var_export($pressure, true).' MPa is outside 0 MPa to 100 MPa.');
         }
     }
 
     private static function assertQuality(float $quality): void
     {
-        if ($quality < 0.0 || $quality > 1.0) {
-            throw new \InvalidArgumentException("Vapor quality {$quality} is outside 0 to 1.");
+        if (! ($quality >= 0.0 && $quality <= 1.0)) {
+            throw new \InvalidArgumentException('Vapor quality '.var_export($quality, true).' is outside 0 to 1.');
         }
     }
 }

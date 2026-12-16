@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this package are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+First release.
+
+### Added
+
+- Basic equations for regions 1, 2, 3, and 5, the saturation line (region 4), and the B23 boundary,
+  verified against every computer-program verification table in IAPWS R7-97(2012).
+- `Steam` states from pressure and temperature, enthalpy, entropy, or vapor quality, and from
+  temperature and vapor quality; saturated liquid and vapor states; saturation pressure and
+  temperature.
+- Pressure-enthalpy and pressure-entropy states solved from the basic equations, including region 3
+  and two-phase mixtures.
+- `OutOfRangeException` for states outside the range of validity, including NaN and infinite inputs,
+  `InvalidArgumentException` for a vapor quality outside 0 to 1, and `ConvergenceException` when a
+  solver fails to converge.
+- PHPStan at the maximum level in CI.

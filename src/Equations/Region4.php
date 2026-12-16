@@ -7,6 +7,8 @@ use IapwsIf97\Exceptions\OutOfRangeException;
 
 /**
  * Saturation line (region 4), IAPWS-IF97 Eqs. (29) to (31) and Table 34.
+ *
+ * @internal Not part of the public API; it may change in any release.
  */
 final class Region4
 {
@@ -26,11 +28,14 @@ final class Region4
 
     /**
      * Saturation pressure (MPa) at temperature (K), Eq. (30).
+     *
+     * Eq. (30) gives 22.064 000 000 3 MPa at the critical temperature, so the result is capped
+     * at the critical pressure to keep it a valid input to Eq. (31).
      */
     public static function saturationPressure(float $temperature): float
     {
-        if ($temperature < Constants::MINIMUM_TEMPERATURE || $temperature > Constants::CRITICAL_TEMPERATURE) {
-            throw new OutOfRangeException("Saturation temperature {$temperature} K is outside 273.15 K to 647.096 K.");
+        if (! ($temperature >= Constants::MINIMUM_TEMPERATURE && $temperature <= Constants::CRITICAL_TEMPERATURE)) {
+            throw new OutOfRangeException('Saturation temperature '.var_export($temperature, true).' K is outside 273.15 K to 647.096 K.');
         }
 
         $n = self::N;
@@ -39,7 +44,7 @@ final class Region4
         $b = $n[3] * $theta * $theta + $n[4] * $theta + $n[5];
         $c = $n[6] * $theta * $theta + $n[7] * $theta + $n[8];
 
-        return (2.0 * $c / (-$b + sqrt($b * $b - 4.0 * $a * $c))) ** 4;
+        return min((2.0 * $c / (-$b + sqrt($b * $b - 4.0 * $a * $c))) ** 4, Constants::CRITICAL_PRESSURE);
     }
 
     /**
@@ -47,8 +52,8 @@ final class Region4
      */
     public static function saturationTemperature(float $pressure): float
     {
-        if ($pressure < Constants::MINIMUM_SATURATION_PRESSURE || $pressure > Constants::CRITICAL_PRESSURE) {
-            throw new OutOfRangeException("Saturation pressure {$pressure} MPa is outside 611.213 Pa to 22.064 MPa.");
+        if (! ($pressure >= Constants::MINIMUM_SATURATION_PRESSURE && $pressure <= Constants::CRITICAL_PRESSURE)) {
+            throw new OutOfRangeException('Saturation pressure '.var_export($pressure, true).' MPa is outside 611.213 Pa to 22.064 MPa.');
         }
 
         $n = self::N;

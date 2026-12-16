@@ -43,5 +43,8 @@ jobs:
       - name: Check code style
         run: vendor/bin/pint --test
 
+      - name: Run static analysis
+        run: vendor/bin/phpstan analyse --no-progress
+
       - name: Execute tests
         run: vendor/bin/phpunit
