@@ -35,9 +35,11 @@ heat capacities or speed of sound.
 ## Coverage
 
 - Basic equations for regions 1, 2, 3, and 5, the saturation line (region 4), and the B23 boundary,
-  checked against every computer-program verification table in the release.
+  checked against every computer-program verification table in the release and against the
+  published inconsistency limits where the equations meet (Tables 43 and 44).
 - 273.15 K to 1073.15 K up to 100 MPa, and 1073.15 K to 2273.15 K up to 50 MPa. States outside this
-  range throw `IapwsIf97\Exceptions\OutOfRangeException`.
+  range throw `IapwsIf97\Exceptions\OutOfRangeException`, and a solver that fails to converge throws
+  `IapwsIf97\Exceptions\ConvergenceException`.
 - Pressure-enthalpy and pressure-entropy states are solved from the basic equations instead of
   the IF97 backward equations. They're consistent with the basic equations everywhere, including
   region 3, and differ from the backward equations by less than their 25 mK tolerance.

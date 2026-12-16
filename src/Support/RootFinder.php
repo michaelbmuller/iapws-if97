@@ -2,6 +2,8 @@
 
 namespace IapwsIf97\Support;
 
+use IapwsIf97\Exceptions\ConvergenceException;
+
 /**
  * Bracketed root finding with Brent's method.
  */
@@ -13,6 +15,8 @@ final class RootFinder
      * Find x in [lower, upper] where f(x) = 0, given f(lower) and f(upper) of opposite sign.
      *
      * @param  callable(float): float  $function
+     *
+     * @throws ConvergenceException
      */
     public static function brent(
         callable $function,
@@ -98,6 +102,6 @@ final class RootFinder
             $fb = $function($b);
         }
 
-        return $b;
+        throw new ConvergenceException('Brent\'s method did not converge within '.self::MAXIMUM_ITERATIONS.' iterations.');
     }
 }

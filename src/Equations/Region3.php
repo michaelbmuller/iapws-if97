@@ -3,6 +3,7 @@
 namespace IapwsIf97\Equations;
 
 use IapwsIf97\Constants;
+use IapwsIf97\Exceptions\ConvergenceException;
 use IapwsIf97\Exceptions\OutOfRangeException;
 use IapwsIf97\Region;
 use IapwsIf97\State;
@@ -257,7 +258,7 @@ final class Region3
             [$densityPressure, $densitySlope] = self::pressureAndSlope($density, $temperature);
         }
 
-        return $density;
+        throw new ConvergenceException("Region 3 density did not converge at {$pressure} MPa and {$temperature} K.");
     }
 
     /**
