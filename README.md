@@ -42,8 +42,9 @@ heat capacities or speed of sound.
 ## Coverage
 
 - Basic equations for regions 1, 2, 3, and 5, the saturation line (region 4), and the B23 boundary,
-  checked against every computer-program verification table in the release and against the
-  published inconsistency limits where the equations meet (Tables 43 and 44).
+  checked against the release's computer-program verification values for these equations
+  (Tables 5, 15, 33, 35, 36, and 42, and the B23 check point) and against the published
+  inconsistency limits where the equations meet (Tables 43 and 44).
 - 273.15 K to 1073.15 K up to 100 MPa, and 1073.15 K to 2273.15 K up to 50 MPa. States outside this
   range, including NaN or infinite inputs, throw `IapwsIf97\Exceptions\OutOfRangeException`; a vapor
   quality outside 0 to 1 throws `IapwsIf97\Exceptions\InvalidArgumentException`; and a solver that

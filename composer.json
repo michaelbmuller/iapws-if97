@@ -2,7 +2,7 @@
     "name": "michaelbmuller/iapws-if97",
     "type": "library",
     "license": "MIT",
-    "description": "IAPWS-IF97 water and steam properties for PHP: regions 1–5, saturation, and pressure-enthalpy/pressure-entropy states, verified against every table in the release. No dependencies.",
+    "description": "IAPWS-IF97 water and steam properties for PHP: regions 1–5, saturation, and pressure-enthalpy/pressure-entropy states, verified against the official IAPWS test values. No dependencies.",
     "keywords": [
         "IAPWS",
         "IF97",

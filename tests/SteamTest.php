@@ -3,6 +3,7 @@
 namespace IapwsIf97\Tests;
 
 use IapwsIf97\Constants;
+use IapwsIf97\Equations\Region3;
 use IapwsIf97\Exceptions\ExceptionInterface;
 use IapwsIf97\Exceptions\InvalidArgumentException;
 use IapwsIf97\Exceptions\OutOfRangeException;
@@ -173,6 +174,153 @@ class SteamTest extends TestCase
 
         $this->assertEqualsWithDelta(Constants::CRITICAL_DENSITY, $liquid->density, 1.0);
         $this->assertEqualsWithDelta($liquid->density, $vapor->density, 0.01);
+    }
+
+    /**
+     * Near the critical point the unstable part of the isotherm is narrower than the density
+     * search step, which used to make the liquid or vapor branch search fail.
+     *
+     * @return array<string, array{float}>
+     */
+    public static function nearCriticalPressures(): array
+    {
+        return [
+            '1e-3 MPa below the critical pressure' => [22.063],
+            '1e-4 MPa below the critical pressure' => [22.0639],
+            '3e-5 MPa below the critical pressure' => [22.06397],
+        ];
+    }
+
+    /**
+     * Targets just outside the saturated values, where the solved temperature is within
+     * round-off of the saturation temperature.
+     *
+     * @return array<string, array{float, bool, float}>
+     */
+    public static function targetsBesideTheSaturationLine(): array
+    {
+        $points = [];
+
+        foreach ([0.001, 0.1, 1.0, 10.0, 20.0, 22.06] as $pressure) {
+            foreach ([1e-14, 1e-12, 1e-10, 1e-8] as $offset) {
+                $points["{$pressure} MPa, liquid side, {$offset}"] = [$pressure, true, $offset];
+                $points["{$pressure} MPa, vapor side, {$offset}"] = [$pressure, false, $offset];
+            }
+        }
+
+        return $points;
+    }
+
+    #[DataProvider('targetsBesideTheSaturationLine')]
+    public function test_targets_beside_the_saturation_line_stay_on_their_side(float $pressure, bool $liquidSide, float $offset): void
+    {
+        [$liquid, $vapor] = Steam::saturatedStatesAtPressure($pressure);
+        $saturated = $liquidSide ? $liquid : $vapor;
+        $factor = $liquidSide ? 1.0 - $offset : 1.0 + $offset;
+
+        $fromEnthalpy = Steam::fromPressureAndEnthalpy($pressure, $saturated->specificEnthalpy * $factor);
+        $fromEntropy = Steam::fromPressureAndEntropy($pressure, $saturated->specificEntropy * $factor);
+
+        $this->assertEqualsWithDelta($saturated->specificEnthalpy * $factor, $fromEnthalpy->specificEnthalpy, 1e-6 * abs($saturated->specificEnthalpy));
+        $this->assertEqualsWithDelta($saturated->specificEntropy * $factor, $fromEntropy->specificEntropy, 1e-6 * abs($saturated->specificEntropy));
+        $this->assertEqualsWithDelta($saturated->density, $fromEnthalpy->density, 1e-3 * $saturated->density);
+    }
+
+    public function test_pressure_enthalpy_and_pressure_entropy_states_where_the_phases_coincide(): void
+    {
+        $pressure = Constants::CRITICAL_PRESSURE - 1e-6;
+        [$liquid, $vapor] = Steam::saturatedStatesAtPressure($pressure);
+
+        $this->assertSame($liquid->density, $vapor->density);
+        $this->assertSame(0.0, Steam::fromPressureAndEnthalpy($pressure, $liquid->specificEnthalpy)->quality);
+        $this->assertSame(0.0, Steam::fromPressureAndEntropy($pressure, $liquid->specificEntropy)->quality);
+    }
+
+    #[DataProvider('nearCriticalPressures')]
+    public function test_saturated_states_near_the_critical_point_are_on_their_own_branches(float $pressure): void
+    {
+        [$liquid, $vapor] = Steam::saturatedStatesAtPressure($pressure);
+
+        $this->assertGreaterThan(Constants::CRITICAL_DENSITY, $liquid->density);
+        $this->assertLessThan(Constants::CRITICAL_DENSITY, $vapor->density);
+        $this->assertEqualsWithDelta($liquid->specificGibbsEnergy(), $vapor->specificGibbsEnergy(), 0.01);
+
+        $mixture = Steam::fromPressureAndEnthalpy($pressure, 0.5 * ($liquid->specificEnthalpy + $vapor->specificEnthalpy));
+        $this->assertSame(Region::TwoPhase, $mixture->region);
+        $this->assertEqualsWithDelta(0.5, $mixture->quality, 1e-9);
+    }
+
+    /**
+     * @return array<string, array{float}>
+     */
+    public static function nearCriticalTemperatures(): array
+    {
+        return [
+            '3e-3 K below the critical temperature' => [647.093],
+            '1e-3 K below the critical temperature' => [647.095],
+            '1e-4 K below the critical temperature' => [647.0959],
+        ];
+    }
+
+    #[DataProvider('nearCriticalTemperatures')]
+    public function test_states_beside_the_saturation_line_near_the_critical_point_are_on_their_own_branches(float $temperature): void
+    {
+        $pressure = Steam::saturationPressure($temperature);
+
+        $this->assertGreaterThan(Constants::CRITICAL_DENSITY, Steam::fromPressureAndTemperature($pressure * (1.0 + 1e-9), $temperature)->density);
+        $this->assertLessThan(Constants::CRITICAL_DENSITY, Steam::fromPressureAndTemperature($pressure * (1.0 - 1e-9), $temperature)->density);
+    }
+
+    /**
+     * @return array<string, array{float}>
+     */
+    public static function saturationLineTemperatures(): array
+    {
+        return [
+            'region 1' => [500.0],
+            'region 3' => [640.0],
+        ];
+    }
+
+    #[DataProvider('saturationLineTemperatures')]
+    public function test_states_on_the_saturation_line_are_saturated_liquid(float $temperature): void
+    {
+        [$liquid] = Steam::saturatedStatesAtTemperature($temperature);
+
+        $state = Steam::fromPressureAndTemperature(Steam::saturationPressure($temperature), $temperature);
+
+        $this->assertEqualsWithDelta($liquid->density, $state->density, 1e-9 * $liquid->density);
+    }
+
+    public function test_region_3_states_at_density_accept_states_on_the_region_boundary(): void
+    {
+        $state = Steam::fromPressureAndTemperature(Constants::MAXIMUM_PRESSURE, 700.0);
+
+        $this->assertEqualsWithDelta(Constants::MAXIMUM_PRESSURE, Region3::stateAtDensity($state->density, 700.0)->pressure, 1e-9);
+    }
+
+    /**
+     * @return array<string, array{float, float}>
+     */
+    public static function invalidRegion3Densities(): array
+    {
+        return [
+            'negative density' => [-1.0, 650.0],
+            'zero density' => [0.0, 650.0],
+            'NaN density' => [NAN, 650.0],
+            'temperature below region 3' => [500.0, 300.0],
+            'temperature above region 3' => [100.0, 900.0],
+            'pressure above 100 MPa' => [900.0, 700.0],
+            'pressure below the B23 line' => [50.0, 700.0],
+        ];
+    }
+
+    #[DataProvider('invalidRegion3Densities')]
+    public function test_region_3_states_at_density_reject_states_outside_region_3(float $density, float $temperature): void
+    {
+        $this->expectException(OutOfRangeException::class);
+
+        Region3::stateAtDensity($density, $temperature);
     }
 
     public function test_it_rejects_enthalpy_beyond_the_range_of_validity(): void

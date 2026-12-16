@@ -74,10 +74,44 @@ final class Region3
 
     private const int MAXIMUM_ITERATIONS = 200;
 
+    /** Relative tolerance on the region 3 pressure limits, for states solved on a boundary. */
+    private const float BOUNDARY_TOLERANCE = 1e-9;
+
     /**
      * Properties at density (kg/m³) and temperature (K).
+     *
+     * The state must lie in region 3: at least 623.15 K, at or above the B23 boundary pressure,
+     * and at most 100 MPa. Below the critical temperature, a density between the saturated
+     * liquid and vapor densities gives the metastable or unstable single-phase values of
+     * Eq. (28), not a two-phase mixture.
+     *
+     * @throws OutOfRangeException
      */
     public static function stateAtDensity(float $density, float $temperature): State
+    {
+        if (! (is_finite($density) && $density > 0.0)) {
+            throw new OutOfRangeException('Density '.var_export($density, true).' kg/m³ is not a positive number.');
+        }
+
+        if (! ($temperature >= Constants::REGION_1_MAXIMUM_TEMPERATURE && $temperature <= Boundary23::temperature(Constants::MAXIMUM_PRESSURE))) {
+            throw new OutOfRangeException('Temperature '.var_export($temperature, true).' K is outside region 3, 623.15 K to 863.15 K.');
+        }
+
+        $state = self::evaluate($density, $temperature);
+        $lowestPressure = Boundary23::pressure($temperature) * (1.0 - self::BOUNDARY_TOLERANCE);
+        $highestPressure = Constants::MAXIMUM_PRESSURE * (1.0 + self::BOUNDARY_TOLERANCE);
+
+        if (! ($state->pressure >= $lowestPressure && $state->pressure <= $highestPressure)) {
+            throw new OutOfRangeException("Density {$density} kg/m³ at {$temperature} K gives ".var_export($state->pressure, true).' MPa, outside region 3.');
+        }
+
+        return $state;
+    }
+
+    /**
+     * Properties at density (kg/m³) and temperature (K), without checking the range.
+     */
+    private static function evaluate(float $density, float $temperature): State
     {
         $helmholtz = self::helmholtz($density, $temperature);
         $gasConstant = Constants::GAS_CONSTANT;
@@ -104,14 +138,14 @@ final class Region3
     /**
      * Properties at pressure (MPa) and temperature (K).
      *
-     * Below the critical temperature the liquid branch is used above the saturation pressure
-     * and the vapor branch below it, unless a branch is requested.
+     * Below the critical temperature the liquid branch is used at or above the saturation
+     * pressure and the vapor branch below it, unless a branch is requested.
      *
      * @internal Use Steam::fromPressureAndTemperature().
      */
     public static function state(float $pressure, float $temperature, ?bool $liquid = null): State
     {
-        return self::stateAtDensity(self::density($pressure, $temperature, $liquid), $temperature);
+        return self::evaluate(self::density($pressure, $temperature, $liquid), $temperature);
     }
 
     /**
@@ -122,7 +156,7 @@ final class Region3
     public static function density(float $pressure, float $temperature, ?bool $liquid = null): float
     {
         $liquid ??= $temperature < Constants::CRITICAL_TEMPERATURE
-            && $pressure > Region4::saturationPressure($temperature);
+            && $pressure >= Region4::saturationPressure($temperature);
 
         return $liquid
             ? self::liquidDensity($pressure, $temperature)
@@ -164,8 +198,16 @@ final class Region3
     /**
      * The largest density where p(ρ, T) = p: step down from a dense liquid until the
      * pressure drops below the target, then refine with Newton's method from the dense side.
+     *
+     * Below the critical temperature the critical density lies between the spinodals, so the
+     * search stops there and never reaches the vapor branch. A step that lands between the
+     * spinodals is resolved by finding the liquid spinodal, the lowest pressure on the branch.
+     *
+     * Within about 3e-5 K (1e-5 MPa) of the critical point the saturation line, Eqs. (30) and
+     * (31), and Eq. (28) disagree slightly, so the pressure can fall below the liquid spinodal.
+     * The isotherm then has a single root, on the vapor side, and that root is returned.
      */
-    private static function liquidDensity(float $pressure, float $temperature): float
+    private static function liquidDensity(float $pressure, float $temperature, bool $fallBack = true): float
     {
         $upper = self::MAXIMUM_DENSITY;
         [$upperPressure, $upperSlope] = self::pressureAndSlope($upper, $temperature);
@@ -174,16 +216,33 @@ final class Region3
             throw new OutOfRangeException("No region 3 liquid state at {$pressure} MPa and {$temperature} K.");
         }
 
+        $floor = $temperature < Constants::CRITICAL_TEMPERATURE ? Constants::CRITICAL_DENSITY : 0.0;
+
         while (true) {
-            $lower = $upper / self::SCAN_STEP;
+            $lower = max($upper / self::SCAN_STEP, $floor);
             [$lowerPressure, $lowerSlope] = self::pressureAndSlope($lower, $temperature);
 
-            if ($lowerSlope <= 0.0 && $lowerPressure >= $pressure) {
-                throw new OutOfRangeException("No region 3 liquid state at {$pressure} MPa and {$temperature} K.");
+            if ($lowerSlope <= 0.0) {
+                $lower = self::spinodalDensity($lower, $upper, $temperature);
+                [$lowerPressure] = self::pressureAndSlope($lower, $temperature);
+
+                if ($lowerPressure > $pressure) {
+                    if ($fallBack) {
+                        return self::vaporDensity($pressure, $temperature, fallBack: false);
+                    }
+
+                    throw new OutOfRangeException("No region 3 liquid state at {$pressure} MPa and {$temperature} K.");
+                }
+
+                return self::refineDensity($pressure, $temperature, $lower, $upper, $upper, $upperPressure, $upperSlope);
             }
 
             if ($lowerPressure <= $pressure) {
                 return self::refineDensity($pressure, $temperature, $lower, $upper, $upper, $upperPressure, $upperSlope);
+            }
+
+            if ($lower <= $floor) {
+                $floor = 0.0;
             }
 
             $upper = $lower;
@@ -195,8 +254,13 @@ final class Region3
     /**
      * The smallest density where p(ρ, T) = p: step up from a dilute gas until the pressure
      * rises above the target, then refine with Newton's method from the dilute side.
+     *
+     * Below the critical temperature the search stops at the critical density, and a step that
+     * lands between the spinodals is resolved by finding the vapor spinodal, the highest
+     * pressure on the branch. If the pressure is above the vapor spinodal, which happens only
+     * within about 3e-5 K of the critical point, the single root on the liquid side is returned.
      */
-    private static function vaporDensity(float $pressure, float $temperature): float
+    private static function vaporDensity(float $pressure, float $temperature, bool $fallBack = true): float
     {
         $lower = 0.5 * $pressure * 1000.0 / (Constants::GAS_CONSTANT * $temperature);
         [$lowerPressure, $lowerSlope] = self::pressureAndSlope($lower, $temperature);
@@ -206,27 +270,66 @@ final class Region3
             [$lowerPressure, $lowerSlope] = self::pressureAndSlope($lower, $temperature);
         }
 
-        while (true) {
-            $upper = $lower * self::SCAN_STEP;
+        $ceiling = $temperature < Constants::CRITICAL_TEMPERATURE ? Constants::CRITICAL_DENSITY : self::MAXIMUM_DENSITY;
 
-            if ($upper > self::MAXIMUM_DENSITY) {
+        while (true) {
+            if ($lower >= self::MAXIMUM_DENSITY) {
                 throw new OutOfRangeException("No region 3 vapor state at {$pressure} MPa and {$temperature} K.");
             }
 
+            $upper = min($lower * self::SCAN_STEP, $ceiling);
             [$upperPressure, $upperSlope] = self::pressureAndSlope($upper, $temperature);
 
-            if ($upperSlope <= 0.0 && $upperPressure <= $pressure) {
-                throw new OutOfRangeException("No region 3 vapor state at {$pressure} MPa and {$temperature} K.");
+            if ($upperSlope <= 0.0) {
+                $upper = self::spinodalDensity($upper, $lower, $temperature);
+                [$upperPressure] = self::pressureAndSlope($upper, $temperature);
+
+                if ($upperPressure < $pressure) {
+                    if ($fallBack) {
+                        return self::liquidDensity($pressure, $temperature, fallBack: false);
+                    }
+
+                    throw new OutOfRangeException("No region 3 vapor state at {$pressure} MPa and {$temperature} K.");
+                }
+
+                return self::refineDensity($pressure, $temperature, $lower, $upper, $lower, $lowerPressure, $lowerSlope);
             }
 
             if ($upperPressure >= $pressure) {
                 return self::refineDensity($pressure, $temperature, $lower, $upper, $lower, $lowerPressure, $lowerSlope);
             }
 
+            if ($upper >= $ceiling) {
+                $ceiling = self::MAXIMUM_DENSITY;
+            }
+
             $lower = $upper;
             $lowerPressure = $upperPressure;
             $lowerSlope = $upperSlope;
         }
+    }
+
+    /**
+     * Bisect for the spinodal, where ∂p/∂ρ = 0, between a density where the slope is not
+     * positive and one where it is, returning the side with positive slope.
+     */
+    private static function spinodalDensity(float $unstable, float $stable, float $temperature): float
+    {
+        for ($iteration = 0; $iteration < self::MAXIMUM_ITERATIONS; $iteration++) {
+            if (abs($stable - $unstable) <= 1e-13 * $stable) {
+                break;
+            }
+
+            $middle = 0.5 * ($unstable + $stable);
+
+            if (self::pressureAndSlope($middle, $temperature)[1] > 0.0) {
+                $stable = $middle;
+            } else {
+                $unstable = $middle;
+            }
+        }
+
+        return $stable;
     }
 
     /**

@@ -29,7 +29,8 @@ final class Steam
     /**
      * Properties at pressure (MPa) and temperature (K).
      *
-     * On the saturation line itself, below 623.15 K, the saturated liquid is returned.
+     * Where the pressure equals the saturation pressure of Eq. (30) at the temperature, the
+     * saturated liquid is returned.
      */
     public static function fromPressureAndTemperature(float $pressure, float $temperature): State
     {
@@ -181,6 +182,7 @@ final class Steam
             : Constants::MAXIMUM_TEMPERATURE;
         $lowerValue = null;
         $upperValue = null;
+        $liquidSide = null;
 
         if ($pressure >= Constants::MINIMUM_SATURATION_PRESSURE && $pressure < Constants::CRITICAL_PRESSURE) {
             [$liquid, $vapor] = self::saturatedStatesAtPressure($pressure);
@@ -188,10 +190,15 @@ final class Steam
             $vaporValue = $property($vapor);
 
             if ($target >= $liquidValue && $target <= $vaporValue) {
-                return State::mixture($liquid, $vapor, ($target - $liquidValue) / ($vaporValue - $liquidValue));
+                // Within about 3e-5 K of the critical point the two phases can coincide.
+                $quality = $vaporValue > $liquidValue ? ($target - $liquidValue) / ($vaporValue - $liquidValue) : 0.0;
+
+                return State::mixture($liquid, $vapor, $quality);
             }
 
-            if ($target < $liquidValue) {
+            $liquidSide = $target < $liquidValue;
+
+            if ($liquidSide) {
                 $upper = $liquid->temperature;
                 $upperValue = $liquidValue;
             } else {
@@ -200,7 +207,8 @@ final class Steam
             }
         }
 
-        $valueAt = fn (float $temperature): float => $property(self::fromPressureAndTemperature($pressure, $temperature)) - $target;
+        $stateAt = fn (float $temperature): State => self::stateOnSide($pressure, $temperature, $liquidSide);
+        $valueAt = fn (float $temperature): float => $property($stateAt($temperature)) - $target;
         $lowerValue = $lowerValue === null ? $valueAt($lower) : $lowerValue - $target;
         $upperValue = $upperValue === null ? $valueAt($upper) : $upperValue - $target;
 
@@ -210,7 +218,39 @@ final class Steam
 
         $temperature = RootFinder::brent($valueAt, $lower, $upper, $lowerValue, $upperValue, self::TEMPERATURE_TOLERANCE);
 
-        return self::fromPressureAndTemperature($pressure, $temperature);
+        return $stateAt($temperature);
+    }
+
+    /**
+     * The single-phase state at pressure (MPa) and temperature (K) on the liquid or vapor side
+     * of the saturation line, or chosen by pressure and temperature when no side is given.
+     *
+     * Eqs. (30) and (31) are not exact inverses, so near the saturation temperature choosing the
+     * phase from pressure and temperature can pick the wrong side of the line.
+     */
+    private static function stateOnSide(float $pressure, float $temperature, ?bool $liquidSide): State
+    {
+        if ($liquidSide === null) {
+            return self::fromPressureAndTemperature($pressure, $temperature);
+        }
+
+        if ($liquidSide) {
+            return $temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE
+                ? Region1::state($pressure, $temperature)
+                : Region3::state($pressure, $temperature, liquid: true);
+        }
+
+        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
+            return Region2::state($pressure, $temperature);
+        }
+
+        if ($temperature > Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3) {
+            return Region5::state($pressure, $temperature);
+        }
+
+        return $pressure > Boundary23::pressure($temperature)
+            ? Region3::state($pressure, $temperature, liquid: false)
+            : Region2::state($pressure, $temperature);
     }
 
     private static function assertPressure(float $pressure): void

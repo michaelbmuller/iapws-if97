@@ -13,10 +13,12 @@ First release.
 ### Added
 
 - Basic equations for regions 1, 2, 3, and 5, the saturation line (region 4), and the B23 boundary,
-  verified against every computer-program verification table in IAPWS R7-97(2012).
+  verified against the computer-program verification values in IAPWS R7-97(2012) for those
+  equations (Tables 5, 15, 33, 35, 36, and 42, and the B23 check point).
 - `Steam` states from pressure and temperature, enthalpy, entropy, or vapor quality, and from
   temperature and vapor quality; saturated liquid and vapor states; saturation pressure and
   temperature.
+- `Region3::stateAtDensity()` for region 3 states at density and temperature.
 - Pressure-enthalpy and pressure-entropy states solved from the basic equations, including region 3
   and two-phase mixtures.
 - `OutOfRangeException` for states outside the range of validity, including NaN and infinite inputs,
