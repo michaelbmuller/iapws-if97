@@ -66,7 +66,9 @@ try {
 ```
 
 Each method's docblock says where its pair can be ambiguous. States that differ by less than IF97
-permits between its own equations (Tables 43 and 44) count as one.
+permits between its own equations (Tables 43 and 44) count as one. Where a property barely changes
+with pressure, such as the enthalpy of vapor below about 1e-7 MPa, a whole range of pressures
+matches; then `states` holds the lowest and highest of them.
 
 Units are MPa, K, kJ/kg, kJ/(kg·K), m³/kg, kg/m³, and m/s. Each `State` has the pressure,
 temperature, specific volume, density, specific internal energy, enthalpy, entropy, isobaric and

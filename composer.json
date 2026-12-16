@@ -2,7 +2,7 @@
     "name": "michaelbmuller/iapws-if97",
     "type": "library",
     "license": "MIT",
-    "description": "IAPWS-IF97 water and steam properties for PHP: every equation in the release, including the backward and metastable-vapor equations, with pressure-enthalpy and pressure-entropy states, verified against the official IAPWS test values. No dependencies.",
+    "description": "IAPWS-IF97 water and steam properties for PHP: every equation in the release, including the backward and metastable-vapor equations, with states from any two of pressure, temperature, enthalpy, entropy, quality, and density, verified against the official IAPWS test values. No dependencies.",
     "keywords": [
         "IAPWS",
         "IF97",

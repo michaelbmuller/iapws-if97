@@ -179,6 +179,37 @@ final class StatePairsTest extends TestCase
         $this->assertGreaterThan(550.0, $states[1]->temperature);
     }
 
+    public function test_temperature_and_enthalpy_of_vapor_at_very_low_pressure_do_not_fix_the_pressure(): void
+    {
+        // Below about 8e-8 MPa at 500 K the vapor enthalpy changes with pressure by less than
+        // round-off.
+        $vapor = Steam::fromPressureAndTemperature(1e-9, 500.0);
+
+        $states = $this->ambiguousStates(fn () => Steam::fromTemperatureAndEnthalpy(500.0, $vapor->specificEnthalpy));
+
+        $this->assertCount(2, $states);
+        $this->assertEqualsWithDelta(1e-100, $states[0]->pressure, 1e-106);
+        $this->assertGreaterThan(1e-9, $states[1]->pressure);
+        $this->assertLessThan(1e-6, $states[1]->pressure);
+    }
+
+    public function test_temperature_and_enthalpy_fix_vapor_above_the_flat_range(): void
+    {
+        $vapor = Steam::fromPressureAndTemperature(1e-6, 500.0);
+
+        $this->assertEqualsWithDelta(1e-6, Steam::fromTemperatureAndEnthalpy(500.0, $vapor->specificEnthalpy)->pressure, 1e-12);
+    }
+
+    public function test_a_root_on_the_623_15_k_step_of_the_saturation_line_is_not_a_second_state(): void
+    {
+        // The mixture enthalpy at this quality peaks on the small step between the region 1/2
+        // and region 3 saturated states at 623.15 K.
+        $state = Steam::fromEnthalpyAndQuality(2158.754761, 0.5465);
+
+        $this->assertEqualsWithDelta(2158.754761, $state->specificEnthalpy, 1e-6);
+        $this->assertGreaterThan(623.15, $state->temperature);
+    }
+
     public function test_ambiguous_pairs_say_which_states_match(): void
     {
         $this->expectException(AmbiguousStateException::class);

@@ -187,7 +187,9 @@ final class Steam
      * state of liquid water: compressed liquid often has an enthalpy within the range of the
      * two-phase mixture at the same temperature, and above about 500 K the liquid enthalpy falls
      * to a minimum and rises again with pressure. Use pressure and temperature or pressure and
-     * enthalpy for compressed liquid. Vapor and supercritical states are fixed.
+     * enthalpy for compressed liquid. Vapor and supercritical states are fixed, except at very
+     * low pressures, where the enthalpy hardly depends on pressure: then the exception's states
+     * are the lowest and highest pressures that match within round-off.
      *
      * @throws OutOfRangeException
      * @throws AmbiguousStateException when more than one state has both properties; its \$states lists them
@@ -243,8 +245,10 @@ final class Steam
     /**
      * Two-phase properties at specific enthalpy (kJ/kg) and vapor quality (0 to 1).
      *
-     * The saturated-vapor enthalpy peaks at about 2803 kJ/kg near 3 MPa, so at high qualities
-     * two saturation temperatures can match, and then the pair does not fix the state.
+     * For vapor qualities above about 0.45 the mixture enthalpy rises along the saturation line
+     * to a maximum, at 509 K for saturated vapor and nearer the critical point at lower
+     * qualities, and falls again, so two saturation temperatures can match, and then the pair
+     * does not fix the state.
      *
      * @throws OutOfRangeException
      * @throws InvalidArgumentException for a vapor quality outside 0 to 1
@@ -274,8 +278,9 @@ final class Steam
     /**
      * Two-phase properties at specific entropy (kJ/(kg·K)) and vapor quality (0 to 1).
      *
-     * At some qualities two saturation temperatures match, and then the pair does not fix the
-     * state.
+     * For vapor qualities around 0.4 to 0.5 the mixture entropy rises and falls along the
+     * saturation line, so two or three saturation temperatures, possibly far apart, can match,
+     * and then the pair does not fix the state.
      *
      * @throws OutOfRangeException
      * @throws InvalidArgumentException for a vapor quality outside 0 to 1
@@ -305,10 +310,10 @@ final class Steam
     /**
      * Two-phase properties at vapor quality (0 to 1) and density (kg/m³).
      *
-     * Two saturation temperatures can match: at low qualities near 277 K, where the
-     * saturated-liquid density has a maximum, and at qualities up to about 0.45 near the
-     * critical point, where the mixture density has a maximum. Then the pair does not fix the
-     * state.
+     * For vapor qualities up to about 0.3 the mixture density has a maximum along the saturation
+     * line: at 277 K for saturated liquid, and at a temperature rising from about 490 K at
+     * quality 0.001 towards the critical point at higher qualities. Two saturation temperatures,
+     * possibly far apart, can then match, and the pair does not fix the state.
      *
      * @throws OutOfRangeException
      * @throws InvalidArgumentException for a vapor quality outside 0 to 1

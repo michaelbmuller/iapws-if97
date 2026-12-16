@@ -238,17 +238,55 @@ final class StateSolver
             return array_map($stateAt, $roots);
         };
 
-        if ($temperature >= Constants::CRITICAL_TEMPERATURE) {
+        $supercritical = $temperature >= Constants::CRITICAL_TEMPERATURE;
+        $saturationPressure = $supercritical ? null : Region4::saturationPressure($temperature);
+        self::assertNotFlat($temperature, $target, $property, $propertyName, $given, $lowest, $saturationPressure === null ? $highest : log($saturationPressure), $supercritical ? null : false);
+
+        if ($saturationPressure === null) {
             return self::onlyState($statesOnSide(self::pressureGrid($lowest, $highest), null), $given);
         }
 
-        $saturationPressure = Region4::saturationPressure($temperature);
         $states = $statesOnSide(self::pressureGrid($lowest, log($saturationPressure)), false);
         [$liquid, $vapor] = self::saturatedStates($saturationPressure, $temperature);
         $states[] = self::mixtureIfBetween($liquid, $vapor, $property, $target, $slack);
         $liquidGrid = array_map(log(...), self::linearGrid($saturationPressure, exp($highest)));
 
         return self::onlyState([...$states, ...$statesOnSide($liquidGrid, true)], $given);
+    }
+
+    /**
+     * Throw when the target matches the vapor at the lowest pressure: there the property barely
+     * changes with pressure, as the enthalpy of a near-ideal gas, so every pressure up to some
+     * limit matches it within round-off and the pair cannot fix the pressure.
+     *
+     * @param  callable(State): float  $property
+     *
+     * @throws AmbiguousStateException
+     */
+    private static function assertNotFlat(float $temperature, float $target, callable $property, string $propertyName, string $given, float $lowest, float $highest, ?bool $liquidSide): void
+    {
+        $stateAt = fn (float $logPressure): State => self::stateOnSide(self::pressureAt($logPressure), $temperature, $liquidSide);
+        $slack = self::slack($target, $propertyName);
+        $matches = fn (float $logPressure): bool => abs($property($stateAt($logPressure)) - $target) <= $slack;
+
+        if (! $matches($lowest)) {
+            return;
+        }
+
+        $flatEnd = $matches($highest) ? $highest : self::boundary($matches, $lowest, $highest)[0];
+        $lowestState = $stateAt($lowest);
+        $highestState = $stateAt($flatEnd);
+
+        throw new AmbiguousStateException(
+            sprintf(
+                '%s do not fix the state: at every pressure from %.6g MPa to about %.6g MPa the %s matches within round-off, since it barely changes with pressure there. Give another pair of properties, such as pressure and temperature.',
+                $given,
+                $lowestState->pressure,
+                $highestState->pressure,
+                $propertyName,
+            ),
+            [$lowestState, $highestState],
+        );
     }
 
     /**
@@ -277,7 +315,19 @@ final class StateSolver
             $grid[] = Constants::CRITICAL_TEMPERATURE - $span * (1.0 - $i / self::GRID_POINTS) ** 2;
         }
 
-        $roots = self::roots($grid, fn (float $temperature): float => $property($mixtureAt($temperature)) - $target, self::TEMPERATURE_TOLERANCE, self::slack($target, $propertyName));
+        $valueAt = fn (float $temperature): float => $property($mixtureAt($temperature)) - $target;
+        $slack = self::slack($target, $propertyName);
+        $roots = self::roots($grid, $valueAt, self::TEMPERATURE_TOLERANCE, $slack);
+
+        // The saturated states switch from regions 1 and 2 to region 3 at 623.15 K, with a small
+        // step between them. A root found on that step does not match the target; when there is
+        // another root, it is not a second state.
+        if (count($roots) > 1) {
+            $roots = array_values(array_filter(
+                $roots,
+                fn (float $root): bool => abs($root - Constants::REGION_1_MAXIMUM_TEMPERATURE) > 1e-6 || abs($valueAt($root)) <= $slack,
+            )) ?: $roots;
+        }
 
         return self::onlyState(array_map($mixtureAt, $roots), $given);
     }
