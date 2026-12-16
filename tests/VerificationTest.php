@@ -102,7 +102,7 @@ class VerificationTest extends TestCase
     #[DataProvider('region3Values')]
     public function test_region_3_matches_table_33(float $density, float $temperature, array $expected): void
     {
-        $state = Steam::nearCriticalFromDensityAndTemperature($density, $temperature);
+        $state = Steam::fromTemperatureAndDensity($temperature, $density);
 
         $this->assertRelativelyEquals($expected['p'], $state->pressure, 'p');
         $this->assertRelativelyEquals($expected['h'], $state->specificEnthalpy, 'h');

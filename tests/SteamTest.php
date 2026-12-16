@@ -292,38 +292,41 @@ class SteamTest extends TestCase
         $this->assertEqualsWithDelta($liquid->density, $state->density, 1e-9 * $liquid->density);
     }
 
-    public function test_region_3_states_at_density_accept_states_on_the_region_boundary(): void
+    public function test_states_at_temperature_and_density_accept_states_at_100_mpa(): void
     {
         // At 863.15 K region 3 narrows to the single point at 100 MPa on the B23 line.
-        $this->assertEqualsWithDelta(100.0, Steam::nearCriticalFromDensityAndTemperature(Region3::density(100.0, 863.15), 863.15)->pressure, 1e-9);
+        $this->assertEqualsWithDelta(100.0, Steam::fromTemperatureAndDensity(863.15, Region3::density(100.0, 863.15))->pressure, 1e-9);
 
         $state = Steam::fromPressureAndTemperature(Constants::MAXIMUM_PRESSURE, 700.0);
 
-        $this->assertEqualsWithDelta(Constants::MAXIMUM_PRESSURE, Steam::nearCriticalFromDensityAndTemperature($state->density, 700.0)->pressure, 1e-9);
+        $this->assertEqualsWithDelta(Constants::MAXIMUM_PRESSURE, Steam::fromTemperatureAndDensity(700.0, $state->density)->pressure, 1e-9);
     }
 
     /**
      * @return array<string, array{float, float}>
      */
-    public static function invalidRegion3Densities(): array
+    public static function invalidTemperaturesAndDensities(): array
     {
         return [
-            'negative density' => [-1.0, 650.0],
-            'zero density' => [0.0, 650.0],
-            'NaN density' => [NAN, 650.0],
-            'temperature below region 3' => [500.0, 300.0],
-            'temperature above region 3' => [100.0, 900.0],
-            'pressure above 100 MPa' => [900.0, 700.0],
-            'pressure below the B23 line' => [50.0, 700.0],
+            'negative density' => [650.0, -1.0],
+            'zero density' => [650.0, 0.0],
+            'NaN density' => [650.0, NAN],
+            'infinite density' => [650.0, INF],
+            'temperature below 273.15 K' => [270.0, 500.0],
+            'NaN temperature' => [NAN, 500.0],
+            'region 1 above 100 MPa' => [300.0, 1100.0],
+            'region 3 above 100 MPa' => [700.0, 900.0],
+            'region 2 above 100 MPa' => [1000.0, 300.0],
+            'region 5 above 50 MPa' => [2000.0, 100.0],
         ];
     }
 
-    #[DataProvider('invalidRegion3Densities')]
-    public function test_region_3_states_at_density_reject_states_outside_region_3(float $density, float $temperature): void
+    #[DataProvider('invalidTemperaturesAndDensities')]
+    public function test_states_at_temperature_and_density_reject_states_outside_the_range(float $temperature, float $density): void
     {
         $this->expectException(OutOfRangeException::class);
 
-        Steam::nearCriticalFromDensityAndTemperature($density, $temperature);
+        Steam::fromTemperatureAndDensity($temperature, $density);
     }
 
     public function test_it_rejects_enthalpy_beyond_the_range_of_validity(): void

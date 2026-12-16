@@ -69,54 +69,26 @@ final class Region3
      */
     private const float MAXIMUM_DENSITY = 800.0;
 
-    /** Relative density step used to bracket a root along an isotherm. */
-    private const float SCAN_STEP = 1.02;
+    /**
+     * Largest relative Newton step along an isotherm: down from the liquid side and up from the
+     * vapor side. The cap keeps a step from running far along a stretch that isn't convex
+     * (liquid) or concave (vapor).
+     */
+    private const float LIQUID_MAXIMUM_STEP = 1.25;
+
+    private const float VAPOR_MAXIMUM_STEP = 2.0;
+
+    /** Relative change in density at which the Newton search has converged. */
+    private const float DENSITY_TOLERANCE = 1e-13;
 
     private const int MAXIMUM_ITERATIONS = 200;
 
-    /** Relative tolerance on the region 3 pressure limits, for states solved on a boundary. */
-    private const float BOUNDARY_TOLERANCE = 1e-9;
-
     /**
-     * Properties at density (kg/m³) and temperature (K).
+     * Properties at density (kg/m³) and temperature (K) from Eq. (28), without checking the range.
      *
-     * The state must lie in region 3: at least 623.15 K, at or above the B23 boundary pressure,
-     * and at most 100 MPa. Below the critical temperature, a density between the saturated
-     * liquid and vapor densities gives the metastable or unstable single-phase values of
-     * Eq. (28), not a two-phase mixture.
-     *
-     * @internal Use Steam::nearCriticalFromDensityAndTemperature().
-     *
-     * @throws OutOfRangeException
+     * @internal Use Steam::fromTemperatureAndDensity().
      */
     public static function stateAtDensity(float $density, float $temperature): State
-    {
-        if (! (is_finite($density) && $density > 0.0)) {
-            throw new OutOfRangeException('Density '.var_export($density, true).' kg/m³ is not a positive number.');
-        }
-
-        // Eq. (6) gives 863.149 999 999 99 K at 100 MPa, so allow the boundary tolerance.
-        $highestTemperature = Boundary23::temperature(Constants::MAXIMUM_PRESSURE) * (1.0 + self::BOUNDARY_TOLERANCE);
-
-        if (! ($temperature >= Constants::REGION_1_MAXIMUM_TEMPERATURE && $temperature <= $highestTemperature)) {
-            throw new OutOfRangeException('Temperature '.var_export($temperature, true).' K is outside region 3, 623.15 K to 863.15 K.');
-        }
-
-        $state = self::evaluate($density, $temperature);
-        $lowestPressure = Boundary23::pressure($temperature) * (1.0 - self::BOUNDARY_TOLERANCE);
-        $highestPressure = Constants::MAXIMUM_PRESSURE * (1.0 + self::BOUNDARY_TOLERANCE);
-
-        if (! ($state->pressure >= $lowestPressure && $state->pressure <= $highestPressure)) {
-            throw new OutOfRangeException("Density {$density} kg/m³ at {$temperature} K gives ".var_export($state->pressure, true).' MPa, outside region 3.');
-        }
-
-        return $state;
-    }
-
-    /**
-     * Properties at density (kg/m³) and temperature (K), without checking the range.
-     */
-    private static function evaluate(float $density, float $temperature): State
     {
         $helmholtz = self::helmholtz($density, $temperature);
         $gasConstant = Constants::GAS_CONSTANT;
@@ -150,7 +122,22 @@ final class Region3
      */
     public static function state(float $pressure, float $temperature, ?bool $liquid = null): State
     {
-        return self::evaluate(self::density($pressure, $temperature, $liquid), $temperature);
+        $state = self::stateAtDensity(self::density($pressure, $temperature, $liquid), $temperature);
+
+        // Report the requested pressure rather than the one recomputed from the solved density,
+        // which differs by round-off and could fall just outside 100 MPa.
+        return new State(
+            region: $state->region,
+            pressure: $pressure,
+            temperature: $temperature,
+            specificVolume: $state->specificVolume,
+            specificInternalEnergy: $state->specificInternalEnergy,
+            specificEnthalpy: $state->specificEnthalpy,
+            specificEntropy: $state->specificEntropy,
+            isobaricHeatCapacity: $state->isobaricHeatCapacity,
+            isochoricHeatCapacity: $state->isochoricHeatCapacity,
+            speedOfSound: $state->speedOfSound,
+        );
     }
 
     /**
@@ -201,8 +188,9 @@ final class Region3
     }
 
     /**
-     * The largest density where p(ρ, T) = p: step down from a dense liquid until the
-     * pressure drops below the target, then refine with Newton's method from the dense side.
+     * The largest density where p(ρ, T) = p, by Newton's method from a dense liquid. The
+     * liquid branch is convex, so each step stays above the root; a step that drops below it
+     * brackets the root, which is then refined.
      *
      * Below the critical temperature the critical density lies between the spinodals, so the
      * search stops there and never reaches the vapor branch. A step that lands between the
@@ -224,7 +212,8 @@ final class Region3
         $floor = $temperature < Constants::CRITICAL_TEMPERATURE ? Constants::CRITICAL_DENSITY : 0.0;
 
         while (true) {
-            $lower = max($upper / self::SCAN_STEP, $floor);
+            $newton = $upper - ($upperPressure - $pressure) / $upperSlope;
+            $lower = max($newton, $upper / self::LIQUID_MAXIMUM_STEP, $floor);
             [$lowerPressure, $lowerSlope] = self::pressureAndSlope($lower, $temperature);
 
             if ($lowerSlope <= 0.0) {
@@ -246,6 +235,10 @@ final class Region3
                 return self::refineDensity($pressure, $temperature, $lower, $upper, $upper, $upperPressure, $upperSlope);
             }
 
+            if ($upper - $lower <= self::DENSITY_TOLERANCE * $upper) {
+                return $lower;
+            }
+
             if ($lower <= $floor) {
                 $floor = 0.0;
             }
@@ -257,8 +250,9 @@ final class Region3
     }
 
     /**
-     * The smallest density where p(ρ, T) = p: step up from a dilute gas until the pressure
-     * rises above the target, then refine with Newton's method from the dilute side.
+     * The smallest density where p(ρ, T) = p, by Newton's method from a dilute gas. The vapor
+     * branch is concave, so each step stays below the root; a step that passes it brackets the
+     * root, which is then refined.
      *
      * Below the critical temperature the search stops at the critical density, and a step that
      * lands between the spinodals is resolved by finding the vapor spinodal, the highest
@@ -282,7 +276,8 @@ final class Region3
                 throw new OutOfRangeException("No region 3 vapor state at {$pressure} MPa and {$temperature} K.");
             }
 
-            $upper = min($lower * self::SCAN_STEP, $ceiling);
+            $newton = $lower + ($pressure - $lowerPressure) / $lowerSlope;
+            $upper = min($newton, $lower * self::VAPOR_MAXIMUM_STEP, $ceiling);
             [$upperPressure, $upperSlope] = self::pressureAndSlope($upper, $temperature);
 
             if ($upperSlope <= 0.0) {
@@ -302,6 +297,10 @@ final class Region3
 
             if ($upperPressure >= $pressure) {
                 return self::refineDensity($pressure, $temperature, $lower, $upper, $lower, $lowerPressure, $lowerSlope);
+            }
+
+            if ($upper - $lower <= self::DENSITY_TOLERANCE * $upper) {
+                return $upper;
             }
 
             if ($upper >= $ceiling) {

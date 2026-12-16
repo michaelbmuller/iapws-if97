@@ -18,8 +18,10 @@ First release.
 - `Steam` states from pressure and temperature, enthalpy, entropy, or vapor quality, and from
   temperature and vapor quality; saturated liquid and vapor states; saturation pressure and
   temperature.
-- `Steam::nearCriticalFromDensityAndTemperature()` for region 3 states at density and
-  temperature.
+- States from any two of pressure, temperature, specific enthalpy, specific entropy, vapor
+  quality, and density, through `Steam::from()` and a `from*And*()` method for each pair, solved
+  from the basic equations; region 3 states at temperature and density come straight from
+  Eq. (28).
 - The supplementary equation for metastable vapor, Eq. (18), through
   `Steam::metastableVaporFromPressureAndTemperature()`, verified against Table 18.
 - The backward equations T(p,h) and T(p,s) for regions 1 and 2 and the B2bc boundary, through

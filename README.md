@@ -30,12 +30,31 @@ Steam::fromTemperatureAndQuality(373.15, 0.0);
 [$liquid, $vapor] = Steam::saturatedStatesAtPressure(20.0);
 Steam::saturationPressure(373.15);
 Steam::saturationTemperature(0.101325);
-Steam::nearCriticalFromDensityAndTemperature(500.0, 650.0); // region 3, Eq. (28)
 Steam::metastableVaporFromPressureAndTemperature(1.0, 440.0); // supercooled vapor, Eq. (18)
 
 Steam::backwardTemperatureFromPressureAndEnthalpy(3.0, 500.0); // 391.799 K, Eq. (11)
 Steam::backwardStateFromPressureAndEntropy(8.0, 6.0); // region 2 at the Eq. (26) temperature
 ```
+
+### Any two properties
+
+A state can be given by any two of pressure, temperature, specific enthalpy, specific entropy,
+vapor quality, and density, with `Steam::from()` and named arguments or with the matching
+`from*And*()` method:
+
+```php
+Steam::from(enthalpy: 3000.0, entropy: 6.5);     // 3.384 MPa, 579.97 K
+Steam::from(temperature: 650.0, density: 500.0); // 25.58 MPa, region 3, Eq. (28)
+Steam::fromTemperatureAndDensity(373.15, 1.0)->quality; // 0.598
+Steam::fromEntropyAndQuality(6.0, 0.8);          // 394.56 K
+```
+
+Temperature and density, enthalpy and entropy, enthalpy and density, and entropy and density
+always fix a single state. The other pairs can match more than one state; then the state at the
+lowest pressure (temperature with enthalpy or entropy) or the lowest temperature (pressure with
+density, and quality with enthalpy, entropy, or density) is returned. For example, temperature and
+enthalpy give a wet mixture, not compressed liquid, wherever both have that enthalpy at that
+temperature. Each method's docblock says where this happens.
 
 Units are MPa, K, kJ/kg, kJ/(kg·K), m³/kg, kg/m³, and m/s. Each `State` has the pressure,
 temperature, specific volume, density, specific internal energy, enthalpy, entropy, isobaric and
@@ -57,11 +76,12 @@ heat capacities or speed of sound.
   quality outside 0 to 1, or NaN, throws `IapwsIf97\Exceptions\InvalidArgumentException`; and a
   solver that fails to converge throws `IapwsIf97\Exceptions\ConvergenceException`. All three
   implement `IapwsIf97\Exceptions\ExceptionInterface`, so one `catch` handles any of them.
-- `Steam::fromPressureAndEnthalpy()` and `Steam::fromPressureAndEntropy()` solve the basic
-  equations, so they're consistent with them everywhere, including regions 3 and 5 and two-phase
-  states. The `Steam::backward*()` methods give the IF97 backward-equation results for regions 1
-  and 2, to match other IF97 software that uses them; they differ from the basic equations by at
-  most 25 mK.
+- States not given by pressure and temperature are solved from the basic equations, so they're
+  consistent with them everywhere, including regions 3 and 5 and two-phase states. Within about
+  3 Pa of the critical pressure, where the saturation equations and region 3 disagree slightly, the
+  results can miss the given enthalpy by up to about 0.5 kJ/kg. The `Steam::backward*()` methods
+  give the IF97 backward-equation results for regions 1 and 2, to match other IF97 software that
+  uses them; they differ from the basic equations by at most 25 mK.
 - The metastable-vapor equation covers the triple-point pressure to 10 MPa, from the
   saturated-vapor line to the 5 % equilibrium moisture line.
 

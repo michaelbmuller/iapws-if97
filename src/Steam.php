@@ -12,28 +12,80 @@ use IapwsIf97\Equations\Region5;
 use IapwsIf97\Exceptions\ConvergenceException;
 use IapwsIf97\Exceptions\InvalidArgumentException;
 use IapwsIf97\Exceptions\OutOfRangeException;
-use IapwsIf97\Support\RootFinder;
+use IapwsIf97\Support\StateSolver;
 
 /**
  * Water and steam properties from IAPWS-IF97.
  *
  * Units: pressure MPa, temperature K, specific enthalpy kJ/kg, specific entropy kJ/(kg·K).
  *
- * States at pressure and enthalpy or entropy are solved from the basic equations rather than
- * the IF97 backward equations, so they are consistent with the basic equations to within the
- * solver tolerance everywhere, including region 3. The backward*() methods give the IF97
- * backward equations instead.
+ * A state can be given by any two of pressure, temperature, specific enthalpy, specific
+ * entropy, vapor quality, and density, through from() or the from*And*() methods. States not
+ * given by pressure and temperature are solved from the basic equations rather than the IF97
+ * backward equations, so they are consistent with the basic equations to within the solver
+ * tolerance everywhere, including region 3. The backward*() methods give the IF97 backward
+ * equations instead.
+ *
+ * Most pairs fix a single state. Where several states share the two properties, the methods say
+ * which one is returned.
  */
 final class Steam
 {
-    /** Temperature tolerance of the pressure-enthalpy and pressure-entropy solvers, K. */
-    private const float TEMPERATURE_TOLERANCE = 1e-9;
-
     /** Highest pressure of the metastable-vapor equation, MPa. */
     private const float METASTABLE_VAPOR_MAXIMUM_PRESSURE = 10.0;
 
     /** Equilibrium vapor quality of the low-temperature limit of the metastable-vapor equation. */
     private const float METASTABLE_VAPOR_MINIMUM_QUALITY = 0.95;
+
+    /**
+     * Properties at any two of pressure (MPa), temperature (K), specific enthalpy (kJ/kg),
+     * specific entropy (kJ/(kg·K)), vapor quality (0 to 1), and density (kg/m³), given as named
+     * arguments: Steam::from(pressure: 1.0, enthalpy: 2800.0).
+     *
+     * Calls the from*And*() method for the pair; see it for which state is returned where
+     * several share the two properties.
+     *
+     * @throws InvalidArgumentException unless exactly two properties are given, or for a vapor quality outside 0 to 1
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
+     */
+    public static function from(
+        ?float $pressure = null,
+        ?float $temperature = null,
+        ?float $enthalpy = null,
+        ?float $entropy = null,
+        ?float $quality = null,
+        ?float $density = null,
+    ): State {
+        $given = array_filter(
+            compact('pressure', 'temperature', 'enthalpy', 'entropy', 'quality', 'density'),
+            fn (?float $value): bool => $value !== null,
+        );
+
+        if (count($given) !== 2) {
+            throw new InvalidArgumentException('Give exactly two of pressure, temperature, enthalpy, entropy, quality, and density; got '.(count($given) === 0 ? 'none' : implode(', ', array_keys($given))).'.');
+        }
+
+        [$first, $second] = array_values($given) + [0.0, 0.0];
+
+        return match (implode(',', array_keys($given))) {
+            'pressure,temperature' => self::fromPressureAndTemperature($first, $second),
+            'pressure,enthalpy' => self::fromPressureAndEnthalpy($first, $second),
+            'pressure,entropy' => self::fromPressureAndEntropy($first, $second),
+            'pressure,quality' => self::fromPressureAndQuality($first, $second),
+            'pressure,density' => self::fromPressureAndDensity($first, $second),
+            'temperature,enthalpy' => self::fromTemperatureAndEnthalpy($first, $second),
+            'temperature,entropy' => self::fromTemperatureAndEntropy($first, $second),
+            'temperature,quality' => self::fromTemperatureAndQuality($first, $second),
+            'temperature,density' => self::fromTemperatureAndDensity($first, $second),
+            'enthalpy,entropy' => self::fromEnthalpyAndEntropy($first, $second),
+            'enthalpy,quality' => self::fromEnthalpyAndQuality($first, $second),
+            'enthalpy,density' => self::fromEnthalpyAndDensity($first, $second),
+            'entropy,quality' => self::fromEntropyAndQuality($first, $second),
+            'entropy,density' => self::fromEntropyAndDensity($first, $second),
+            default => self::fromQualityAndDensity($first, $second),
+        };
+    }
 
     /**
      * Properties at pressure (MPa) and temperature (K).
@@ -63,7 +115,7 @@ final class Steam
      */
     public static function fromPressureAndEnthalpy(float $pressure, float $enthalpy): State
     {
-        return self::solveTemperature($pressure, $enthalpy, fn (State $state): float => $state->specificEnthalpy, 'enthalpy');
+        return StateSolver::alongIsobarIncreasing($pressure, $enthalpy, fn (State $state): float => $state->specificEnthalpy, 'enthalpy');
     }
 
     /**
@@ -74,7 +126,7 @@ final class Steam
      */
     public static function fromPressureAndEntropy(float $pressure, float $entropy): State
     {
-        return self::solveTemperature($pressure, $entropy, fn (State $state): float => $state->specificEntropy, 'entropy');
+        return StateSolver::alongIsobarIncreasing($pressure, $entropy, fn (State $state): float => $state->specificEntropy, 'entropy');
     }
 
     /**
@@ -107,6 +159,158 @@ final class Steam
         [$liquid, $vapor] = self::saturatedStatesAtTemperature($temperature);
 
         return State::mixture($liquid, $vapor, $quality);
+    }
+
+    /**
+     * Properties at pressure (MPa) and density (kg/m³).
+     *
+     * Liquid water near its density maximum, about 277 K at low pressures, has the same density
+     * at two temperatures; the lower temperature is returned.
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
+     */
+    public static function fromPressureAndDensity(float $pressure, float $density): State
+    {
+        StateSolver::assertDensity($density);
+
+        return StateSolver::alongIsobar($pressure, 1.0 / $density, fn (State $state): float => $state->specificVolume, 'volume', "a density of {$density} kg/m³");
+    }
+
+    /**
+     * Properties at temperature (K) and specific enthalpy (kJ/kg).
+     *
+     * Several states can share a temperature and enthalpy, so the state at the lowest pressure
+     * is returned. The enthalpy of liquid changes little with pressure: compressed liquid often
+     * has an enthalpy within the range of the two-phase mixture at the same temperature, and
+     * then the wet mixture is returned, not the liquid; and above about 500 K the liquid
+     * enthalpy falls to a minimum and rises again with pressure. Use pressure and temperature or
+     * pressure and enthalpy for compressed liquid.
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
+     */
+    public static function fromTemperatureAndEnthalpy(float $temperature, float $enthalpy): State
+    {
+        return StateSolver::alongIsotherm($temperature, $enthalpy, fn (State $state): float => $state->specificEnthalpy, 'enthalpy');
+    }
+
+    /**
+     * Properties at temperature (K) and specific entropy (kJ/(kg·K)).
+     *
+     * The state is unique except for liquid below about 277 K, where the entropy rises with
+     * pressure; the state at the lowest pressure is returned.
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
+     */
+    public static function fromTemperatureAndEntropy(float $temperature, float $entropy): State
+    {
+        return StateSolver::alongIsotherm($temperature, $entropy, fn (State $state): float => $state->specificEntropy, 'entropy');
+    }
+
+    /**
+     * Properties at temperature (K) and density (kg/m³). Every pair gives a single state.
+     *
+     * Between the saturated liquid and vapor densities the state is the two-phase mixture. In
+     * region 3 the state comes straight from the basic equation, Eq. (28), which is explicit in
+     * density.
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
+     */
+    public static function fromTemperatureAndDensity(float $temperature, float $density): State
+    {
+        return StateSolver::fromTemperatureAndDensity($temperature, $density);
+    }
+
+    /**
+     * Properties at specific enthalpy (kJ/kg) and specific entropy (kJ/(kg·K)). Every pair
+     * gives a single state, as in a Mollier diagram.
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
+     */
+    public static function fromEnthalpyAndEntropy(float $enthalpy, float $entropy): State
+    {
+        return StateSolver::fromEnthalpyAndEntropy($enthalpy, $entropy);
+    }
+
+    /**
+     * Two-phase properties at specific enthalpy (kJ/kg) and vapor quality (0 to 1).
+     *
+     * The saturated-vapor enthalpy peaks at about 2803 kJ/kg near 3 MPa, so at high qualities
+     * two saturation temperatures can match; the lower is returned.
+     *
+     * @throws OutOfRangeException
+     * @throws InvalidArgumentException
+     * @throws ConvergenceException
+     */
+    public static function fromEnthalpyAndQuality(float $enthalpy, float $quality): State
+    {
+        self::assertQuality($quality);
+        StateSolver::assertFinite($enthalpy, 'enthalpy');
+
+        return StateSolver::alongSaturation($quality, $enthalpy, fn (State $state): float => $state->specificEnthalpy, 'enthalpy', "a specific enthalpy of {$enthalpy} kJ/kg");
+    }
+
+    /**
+     * Properties at specific enthalpy (kJ/kg) and density (kg/m³). Every pair gives a single
+     * state, since at constant density the enthalpy rises with temperature.
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
+     */
+    public static function fromEnthalpyAndDensity(float $enthalpy, float $density): State
+    {
+        return StateSolver::alongIsochore($density, $enthalpy, fn (State $state): float => $state->specificEnthalpy, 'enthalpy');
+    }
+
+    /**
+     * Two-phase properties at specific entropy (kJ/(kg·K)) and vapor quality (0 to 1).
+     *
+     * At some qualities two saturation temperatures match; the lower is returned.
+     *
+     * @throws OutOfRangeException
+     * @throws InvalidArgumentException
+     * @throws ConvergenceException
+     */
+    public static function fromEntropyAndQuality(float $entropy, float $quality): State
+    {
+        self::assertQuality($quality);
+        StateSolver::assertFinite($entropy, 'entropy');
+
+        return StateSolver::alongSaturation($quality, $entropy, fn (State $state): float => $state->specificEntropy, 'entropy', "a specific entropy of {$entropy} kJ/(kg·K)");
+    }
+
+    /**
+     * Properties at specific entropy (kJ/(kg·K)) and density (kg/m³). Every pair gives a single
+     * state, since at constant density the entropy rises with temperature.
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
+     */
+    public static function fromEntropyAndDensity(float $entropy, float $density): State
+    {
+        return StateSolver::alongIsochore($density, $entropy, fn (State $state): float => $state->specificEntropy, 'entropy');
+    }
+
+    /**
+     * Two-phase properties at vapor quality (0 to 1) and density (kg/m³).
+     *
+     * Near 277 K the saturated-liquid density has a maximum, so at low qualities two saturation
+     * temperatures can match; the lower is returned.
+     *
+     * @throws OutOfRangeException
+     * @throws InvalidArgumentException
+     * @throws ConvergenceException
+     */
+    public static function fromQualityAndDensity(float $quality, float $density): State
+    {
+        self::assertQuality($quality);
+        StateSolver::assertDensity($density);
+
+        return StateSolver::alongSaturation($quality, 1.0 / $density, fn (State $state): float => $state->specificVolume, 'volume', "a density of {$density} kg/m³");
     }
 
     /**
@@ -143,22 +347,6 @@ final class Steam
         }
 
         return $state;
-    }
-
-    /**
-     * Properties in region 3 at density (kg/m³) and temperature (K), from the basic equation,
-     * Eq. (28), which is explicit in density.
-     *
-     * The state must lie in region 3: at least 623.15 K, at or above the B23 boundary pressure,
-     * and at most 100 MPa. Below the critical temperature, a density between the saturated
-     * liquid and vapor densities gives the metastable or unstable single-phase values of
-     * Eq. (28), not a two-phase mixture.
-     *
-     * @throws OutOfRangeException
-     */
-    public static function nearCriticalFromDensityAndTemperature(float $density, float $temperature): State
-    {
-        return Region3::stateAtDensity($density, $temperature);
     }
 
     /**
@@ -223,7 +411,7 @@ final class Steam
      */
     public static function saturatedStatesAtPressure(float $pressure): array
     {
-        return self::saturatedStates($pressure, Region4::saturationTemperature($pressure));
+        return StateSolver::saturatedStates($pressure, Region4::saturationTemperature($pressure));
     }
 
     /**
@@ -236,7 +424,7 @@ final class Steam
      */
     public static function saturatedStatesAtTemperature(float $temperature): array
     {
-        return self::saturatedStates(Region4::saturationPressure($temperature), $temperature);
+        return StateSolver::saturatedStatesAtTemperature($temperature);
     }
 
     /**
@@ -266,11 +454,8 @@ final class Steam
      */
     public static function region(float $pressure, float $temperature): Region
     {
-        self::assertPressure($pressure);
-
-        if (! ($temperature >= Constants::MINIMUM_TEMPERATURE && $temperature <= Constants::MAXIMUM_TEMPERATURE)) {
-            throw new OutOfRangeException('Temperature '.var_export($temperature, true).' K is outside 273.15 K to 2273.15 K.');
-        }
+        StateSolver::assertPressure($pressure);
+        StateSolver::assertTemperature($temperature);
 
         if ($temperature > Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3) {
             if ($pressure > Constants::MAXIMUM_PRESSURE_REGION_5) {
@@ -289,117 +474,6 @@ final class Steam
         return $pressure > Boundary23::pressure($temperature)
             ? Region::NearCritical
             : Region::SuperheatedVapor;
-    }
-
-    /**
-     * @return array{State, State}
-     */
-    private static function saturatedStates(float $pressure, float $temperature): array
-    {
-        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
-            return [Region1::state($pressure, $temperature), Region2::state($pressure, $temperature)];
-        }
-
-        return [Region3::state($pressure, $temperature, liquid: true), Region3::state($pressure, $temperature, liquid: false)];
-    }
-
-    /**
-     * Find the temperature at pressure (MPa) where a property increasing with temperature
-     * matches its target, or the two-phase mixture when the target lies between its
-     * saturated liquid and saturated vapor values.
-     *
-     * @param  callable(State): float  $property
-     */
-    private static function solveTemperature(float $pressure, float $target, callable $property, string $propertyName): State
-    {
-        self::assertPressure($pressure);
-
-        if (! is_finite($target)) {
-            throw new OutOfRangeException("Specific {$propertyName} ".var_export($target, true)." at {$pressure} MPa is outside the range of IAPWS-IF97.");
-        }
-
-        $lower = Constants::MINIMUM_TEMPERATURE;
-        $upper = $pressure > Constants::MAXIMUM_PRESSURE_REGION_5
-            ? Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3
-            : Constants::MAXIMUM_TEMPERATURE;
-        $lowerValue = null;
-        $upperValue = null;
-        $liquidSide = null;
-
-        if ($pressure >= Constants::MINIMUM_SATURATION_PRESSURE && $pressure < Constants::CRITICAL_PRESSURE) {
-            [$liquid, $vapor] = self::saturatedStatesAtPressure($pressure);
-            $liquidValue = $property($liquid);
-            $vaporValue = $property($vapor);
-
-            if ($target >= $liquidValue && $target <= $vaporValue) {
-                // Within about 3e-5 K of the critical point the two phases can coincide.
-                $quality = $vaporValue > $liquidValue ? ($target - $liquidValue) / ($vaporValue - $liquidValue) : 0.0;
-
-                return State::mixture($liquid, $vapor, $quality);
-            }
-
-            $liquidSide = $target < $liquidValue;
-
-            if ($liquidSide) {
-                $upper = $liquid->temperature;
-                $upperValue = $liquidValue;
-            } else {
-                $lower = $vapor->temperature;
-                $lowerValue = $vaporValue;
-            }
-        }
-
-        $stateAt = fn (float $temperature): State => self::stateOnSide($pressure, $temperature, $liquidSide);
-        $valueAt = fn (float $temperature): float => $property($stateAt($temperature)) - $target;
-        $lowerValue = $lowerValue === null ? $valueAt($lower) : $lowerValue - $target;
-        $upperValue = $upperValue === null ? $valueAt($upper) : $upperValue - $target;
-
-        if ($lowerValue > 0.0 || $upperValue < 0.0) {
-            throw new OutOfRangeException("Specific {$propertyName} {$target} at {$pressure} MPa is outside the range of IAPWS-IF97.");
-        }
-
-        $temperature = RootFinder::brent($valueAt, $lower, $upper, $lowerValue, $upperValue, self::TEMPERATURE_TOLERANCE);
-
-        return $stateAt($temperature);
-    }
-
-    /**
-     * The single-phase state at pressure (MPa) and temperature (K) on the liquid or vapor side
-     * of the saturation line, or chosen by pressure and temperature when no side is given.
-     *
-     * Eqs. (30) and (31) are not exact inverses, so near the saturation temperature choosing the
-     * phase from pressure and temperature can pick the wrong side of the line.
-     */
-    private static function stateOnSide(float $pressure, float $temperature, ?bool $liquidSide): State
-    {
-        if ($liquidSide === null) {
-            return self::fromPressureAndTemperature($pressure, $temperature);
-        }
-
-        if ($liquidSide) {
-            return $temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE
-                ? Region1::state($pressure, $temperature)
-                : Region3::state($pressure, $temperature, liquid: true);
-        }
-
-        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
-            return Region2::state($pressure, $temperature);
-        }
-
-        if ($temperature > Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3) {
-            return Region5::state($pressure, $temperature);
-        }
-
-        return $pressure > Boundary23::pressure($temperature)
-            ? Region3::state($pressure, $temperature, liquid: false)
-            : Region2::state($pressure, $temperature);
-    }
-
-    private static function assertPressure(float $pressure): void
-    {
-        if (! ($pressure > 0.0 && $pressure <= Constants::MAXIMUM_PRESSURE)) {
-            throw new OutOfRangeException('Pressure '.var_export($pressure, true).' MPa is outside 0 MPa to 100 MPa.');
-        }
     }
 
     private static function assertQuality(float $quality): void
