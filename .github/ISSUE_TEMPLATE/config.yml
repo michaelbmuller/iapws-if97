@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem or safety-critical incorrect result
+    url: https://github.com/michaelbmuller/iapws-if97/security/advisories/new
+    about: Report these privately, not in a public issue.

@@ -1,5 +1,10 @@
 # IAPWS-IF97 for PHP
 
+[![Tests](https://github.com/michaelbmuller/iapws-if97/actions/workflows/ci.yml/badge.svg)](https://github.com/michaelbmuller/iapws-if97/actions/workflows/ci.yml)
+[![Latest version](https://img.shields.io/packagist/v/michaelbmuller/iapws-if97)](https://packagist.org/packages/michaelbmuller/iapws-if97)
+[![PHP version](https://img.shields.io/packagist/dependency-v/michaelbmuller/iapws-if97/php)](https://packagist.org/packages/michaelbmuller/iapws-if97)
+[![License](https://img.shields.io/packagist/l/michaelbmuller/iapws-if97)](LICENSE)
+
 Thermodynamic properties of water and steam from the IAPWS Industrial Formulation 1997
 ([R7-97(2012)](https://iapws.org/technical-guidance/release/IF97-Rev)), with no dependencies.
 
@@ -66,6 +71,11 @@ composer test
 composer analyse
 composer format
 ```
+
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and report
+incorrect results or security problems as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

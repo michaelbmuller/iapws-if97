@@ -2,7 +2,7 @@
     "name": "michaelbmuller/iapws-if97",
     "type": "library",
     "license": "MIT",
-    "description": "Thermodynamic properties of water and steam from the IAPWS Industrial Formulation 1997 (IAPWS-IF97)",
+    "description": "IAPWS-IF97 water and steam properties for PHP: regions 1–5, saturation, and pressure-enthalpy/pressure-entropy states, verified against every table in the release. No dependencies.",
     "keywords": [
         "IAPWS",
         "IF97",
@@ -11,11 +11,17 @@
         "thermodynamics",
         "steam tables"
     ],
+    "homepage": "https://github.com/michaelbmuller/iapws-if97",
     "authors": [
         {
             "name": "Michael B Muller"
         }
     ],
+    "support": {
+        "issues": "https://github.com/michaelbmuller/iapws-if97/issues",
+        "source": "https://github.com/michaelbmuller/iapws-if97",
+        "security": "https://github.com/michaelbmuller/iapws-if97/security/policy"
+    },
     "require": {
         "php": "^8.3"
     },
