@@ -6,7 +6,8 @@ use IapwsIf97\Region;
 use IapwsIf97\State;
 
 /**
- * Basic equation for region 2 (vapor), IAPWS-IF97 Eqs. (15) to (17) and Tables 10 and 11.
+ * Basic equation for region 2 (vapor), IAPWS-IF97 Eqs. (15) to (17) and Tables 10 and 11, and
+ * the supplementary equation for the metastable-vapor region, Eqs. (18) and (19) and Table 16.
  *
  * @internal Not part of the public API; it may change in any release.
  */
@@ -25,6 +26,31 @@ final class Region2
         [-1, -0.43839511319450e1],
         [2, -0.28408632460772],
         [3, 0.21268463753307e-1],
+    ];
+
+    /**
+     * The ideal-gas coefficients n°1 and n°2 used in the metastable-vapor equation instead of
+     * those in Table 10, footnote to Table 10.
+     */
+    private const float METASTABLE_IDEAL_GAS_N1 = -0.96937268393049e1;
+
+    private const float METASTABLE_IDEAL_GAS_N2 = 0.10087275970006e2;
+
+    /** @var list<array{int, int, float}> [I, J, n], Table 16 */
+    private const array METASTABLE_RESIDUAL_TERMS = [
+        [1, 0, -0.73362260186506e-2],
+        [1, 2, -0.88223831943146e-1],
+        [1, 5, -0.72334555213245e-1],
+        [1, 11, -0.40813178534455e-2],
+        [2, 1, 0.20097803380207e-2],
+        [2, 7, -0.53045921898642e-1],
+        [2, 16, -0.76190409086970e-2],
+        [3, 4, -0.63498037657313e-2],
+        [3, 16, -0.86043093028588e-1],
+        [4, 7, 0.75321581522770e-2],
+        [4, 10, -0.79238375446139e-2],
+        [5, 9, -0.22888160778447e-3],
+        [5, 10, -0.26456501482810e-2],
     ];
 
     /** @var list<array{int, int, float}> [I, J, n] */
@@ -82,7 +108,33 @@ final class Region2
         return self::gibbs($pressure, $temperature)->toState(Region::SuperheatedVapor, $pressure, $temperature);
     }
 
+    /**
+     * Properties of metastable (supercooled) vapor at pressure (MPa) and temperature (K), Eq. (18).
+     */
+    public static function metastableState(float $pressure, float $temperature): State
+    {
+        return self::metastableGibbs($pressure, $temperature)->toState(Region::SuperheatedVapor, $pressure, $temperature);
+    }
+
     public static function gibbs(float $pressure, float $temperature): GibbsDerivatives
+    {
+        return self::gibbsFrom(self::IDEAL_GAS_TERMS, self::RESIDUAL_TERMS, $pressure, $temperature);
+    }
+
+    public static function metastableGibbs(float $pressure, float $temperature): GibbsDerivatives
+    {
+        $idealGasTerms = self::IDEAL_GAS_TERMS;
+        $idealGasTerms[0][1] = self::METASTABLE_IDEAL_GAS_N1;
+        $idealGasTerms[1][1] = self::METASTABLE_IDEAL_GAS_N2;
+
+        return self::gibbsFrom($idealGasTerms, self::METASTABLE_RESIDUAL_TERMS, $pressure, $temperature);
+    }
+
+    /**
+     * @param  list<array{int, float}>  $idealGasTerms
+     * @param  list<array{int, int, float}>  $residualTerms
+     */
+    private static function gibbsFrom(array $idealGasTerms, array $residualTerms, float $pressure, float $temperature): GibbsDerivatives
     {
         $pi = $pressure;
         $tau = self::REFERENCE_TEMPERATURE / $temperature;
@@ -92,7 +144,7 @@ final class Region2
         $gammaPiPi = -1.0 / ($pi * $pi);
         $gammaTau = $gammaTauTau = $gammaPiTau = 0.0;
 
-        foreach (self::IDEAL_GAS_TERMS as [$j, $n]) {
+        foreach ($idealGasTerms as [$j, $n]) {
             $gamma += $n * $tau ** $j;
             $gammaTau += $n * $j * $tau ** ($j - 1);
             $gammaTauTau += $n * $j * ($j - 1) * $tau ** ($j - 2);
@@ -100,7 +152,7 @@ final class Region2
 
         $b = $tau - 0.5;
 
-        foreach (self::RESIDUAL_TERMS as [$i, $j, $n]) {
+        foreach ($residualTerms as [$i, $j, $n]) {
             $piI1 = $pi ** ($i - 1);
             $bJ = $b ** $j;
             $bJ1 = $j >= 1 ? $b ** ($j - 1) : 0.0;

@@ -26,6 +26,12 @@ final class Steam
     /** Temperature tolerance of the pressure-enthalpy and pressure-entropy solvers, K. */
     private const float TEMPERATURE_TOLERANCE = 1e-9;
 
+    /** Highest pressure of the metastable-vapor equation, MPa. */
+    private const float METASTABLE_VAPOR_MAXIMUM_PRESSURE = 10.0;
+
+    /** Equilibrium vapor quality of the low-temperature limit of the metastable-vapor equation. */
+    private const float METASTABLE_VAPOR_MINIMUM_QUALITY = 0.95;
+
     /**
      * Properties at pressure (MPa) and temperature (K).
      *
@@ -81,6 +87,40 @@ final class Steam
         [$liquid, $vapor] = self::saturatedStatesAtTemperature($temperature);
 
         return State::mixture($liquid, $vapor, $quality);
+    }
+
+    /**
+     * Properties of metastable (supercooled) vapor at pressure (MPa) and temperature (K), from the
+     * supplementary equation for the metastable-vapor region, Eq. (18).
+     *
+     * The equation is valid from the triple-point pressure to 10 MPa, between the saturated-vapor
+     * line and the 5 % equilibrium moisture line, where the enthalpy equals that of an
+     * equilibrium mixture of vapor quality 0.95 at the same pressure. The state's region is
+     * Region::SuperheatedVapor, since the equation belongs to region 2.
+     *
+     * @throws OutOfRangeException
+     */
+    public static function metastableVaporFromPressureAndTemperature(float $pressure, float $temperature): State
+    {
+        if (! ($pressure >= Constants::TRIPLE_POINT_PRESSURE && $pressure <= self::METASTABLE_VAPOR_MAXIMUM_PRESSURE)) {
+            throw new OutOfRangeException('Pressure '.var_export($pressure, true).' MPa is outside 611.657 Pa to 10 MPa, the range of the metastable-vapor equation.');
+        }
+
+        $saturationTemperature = Region4::saturationTemperature($pressure);
+
+        if (! ($temperature >= Constants::MINIMUM_TEMPERATURE && $temperature <= $saturationTemperature)) {
+            throw new OutOfRangeException('Temperature '.var_export($temperature, true)." K is not between 273.15 K and the saturation temperature, {$saturationTemperature} K, at {$pressure} MPa.");
+        }
+
+        [$liquid, $vapor] = self::saturatedStatesAtPressure($pressure);
+        $state = Region2::metastableState($pressure, $temperature);
+        $lowestEnthalpy = $liquid->specificEnthalpy + self::METASTABLE_VAPOR_MINIMUM_QUALITY * ($vapor->specificEnthalpy - $liquid->specificEnthalpy);
+
+        if ($state->specificEnthalpy < $lowestEnthalpy) {
+            throw new OutOfRangeException("Metastable vapor at {$pressure} MPa and {$temperature} K is beyond the 5 % equilibrium moisture line.");
+        }
+
+        return $state;
     }
 
     /**

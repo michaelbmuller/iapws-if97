@@ -2,13 +2,16 @@
 
 namespace IapwsIf97\Tests;
 
+use IapwsIf97\BackwardEquations;
 use IapwsIf97\Equations\Boundary23;
 use IapwsIf97\Equations\Region1;
 use IapwsIf97\Equations\Region2;
+use IapwsIf97\Equations\Region2Backward;
 use IapwsIf97\Equations\Region3;
 use IapwsIf97\Equations\Region4;
 use IapwsIf97\Equations\Region5;
 use IapwsIf97\State;
+use IapwsIf97\Steam;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -143,6 +146,91 @@ class VerificationTest extends TestCase
         $this->assertRelativelyEquals(0.372755919e3, Region4::saturationTemperature(0.1), '0.1 MPa');
         $this->assertRelativelyEquals(0.453035632e3, Region4::saturationTemperature(1.0), '1 MPa');
         $this->assertRelativelyEquals(0.584149488e3, Region4::saturationTemperature(10.0), '10 MPa');
+    }
+
+    /**
+     * @param  array{v: float, h: float, u: float, s: float, cp: float, w: float}  $expected
+     */
+    #[DataProvider('metastableVaporValues')]
+    public function test_metastable_vapor_matches_table_18(float $pressure, float $temperature, array $expected): void
+    {
+        $this->assertGibbsState($expected, Steam::metastableVaporFromPressureAndTemperature($pressure, $temperature));
+    }
+
+    /**
+     * @return array<string, array{float, float, array{v: float, h: float, u: float, s: float, cp: float, w: float}}>
+     */
+    public static function metastableVaporValues(): array
+    {
+        return [
+            '450 K, 1 MPa' => [1.0, 450.0, ['v' => 0.192516540, 'h' => 0.276881115e4, 'u' => 0.257629461e4, 's' => 0.656660377e1, 'cp' => 0.276349265e1, 'w' => 0.498408101e3]],
+            '440 K, 1 MPa' => [1.0, 440.0, ['v' => 0.186212297, 'h' => 0.274015123e4, 'u' => 0.255393894e4, 's' => 0.650218759e1, 'cp' => 0.298166443e1, 'w' => 0.489363295e3]],
+            '450 K, 1.5 MPa' => [1.5, 450.0, ['v' => 0.121685206, 'h' => 0.272134539e4, 'u' => 0.253881758e4, 's' => 0.629170440e1, 'cp' => 0.362795578e1, 'w' => 0.481941819e3]],
+        ];
+    }
+
+    /**
+     * Tables 7 and 24.
+     *
+     * @return array<string, array{float, float, float}>
+     */
+    public static function backwardEnthalpyValues(): array
+    {
+        return [
+            'Table 7: 3 MPa, 500 kJ/kg' => [3.0, 500.0, 0.391798509e3],
+            'Table 7: 80 MPa, 500 kJ/kg' => [80.0, 500.0, 0.378108626e3],
+            'Table 7: 80 MPa, 1500 kJ/kg' => [80.0, 1500.0, 0.611041229e3],
+            'Table 24, 2a: 0.001 MPa, 3000 kJ/kg' => [0.001, 3000.0, 0.534433241e3],
+            'Table 24, 2a: 3 MPa, 3000 kJ/kg' => [3.0, 3000.0, 0.575373370e3],
+            'Table 24, 2a: 3 MPa, 4000 kJ/kg' => [3.0, 4000.0, 0.101077577e4],
+            'Table 24, 2b: 5 MPa, 3500 kJ/kg' => [5.0, 3500.0, 0.801299102e3],
+            'Table 24, 2b: 5 MPa, 4000 kJ/kg' => [5.0, 4000.0, 0.101531583e4],
+            'Table 24, 2b: 25 MPa, 3500 kJ/kg' => [25.0, 3500.0, 0.875279054e3],
+            'Table 24, 2c: 40 MPa, 2700 kJ/kg' => [40.0, 2700.0, 0.743056411e3],
+            'Table 24, 2c: 60 MPa, 2700 kJ/kg' => [60.0, 2700.0, 0.791137067e3],
+            'Table 24, 2c: 60 MPa, 3200 kJ/kg' => [60.0, 3200.0, 0.882756860e3],
+        ];
+    }
+
+    #[DataProvider('backwardEnthalpyValues')]
+    public function test_backward_temperatures_from_enthalpy_match_tables_7_and_24(float $pressure, float $enthalpy, float $temperature): void
+    {
+        $this->assertRelativelyEquals($temperature, BackwardEquations::temperatureFromPressureAndEnthalpy($pressure, $enthalpy), 'T');
+    }
+
+    /**
+     * Tables 9 and 29.
+     *
+     * @return array<string, array{float, float, float}>
+     */
+    public static function backwardEntropyValues(): array
+    {
+        return [
+            'Table 9: 3 MPa, 0.5 kJ/(kg K)' => [3.0, 0.5, 0.307842258e3],
+            'Table 9: 80 MPa, 0.5 kJ/(kg K)' => [80.0, 0.5, 0.309979785e3],
+            'Table 9: 80 MPa, 3 kJ/(kg K)' => [80.0, 3.0, 0.565899909e3],
+            'Table 29, 2a: 0.1 MPa, 7.5 kJ/(kg K)' => [0.1, 7.5, 0.399517097e3],
+            'Table 29, 2a: 0.1 MPa, 8 kJ/(kg K)' => [0.1, 8.0, 0.514127081e3],
+            'Table 29, 2a: 2.5 MPa, 8 kJ/(kg K)' => [2.5, 8.0, 0.103984917e4],
+            'Table 29, 2b: 8 MPa, 6 kJ/(kg K)' => [8.0, 6.0, 0.600484040e3],
+            'Table 29, 2b: 8 MPa, 7.5 kJ/(kg K)' => [8.0, 7.5, 0.106495556e4],
+            'Table 29, 2b: 90 MPa, 6 kJ/(kg K)' => [90.0, 6.0, 0.103801126e4],
+            'Table 29, 2c: 20 MPa, 5.75 kJ/(kg K)' => [20.0, 5.75, 0.697992849e3],
+            'Table 29, 2c: 80 MPa, 5.25 kJ/(kg K)' => [80.0, 5.25, 0.854011484e3],
+            'Table 29, 2c: 80 MPa, 5.75 kJ/(kg K)' => [80.0, 5.75, 0.949017998e3],
+        ];
+    }
+
+    #[DataProvider('backwardEntropyValues')]
+    public function test_backward_temperatures_from_entropy_match_tables_9_and_29(float $pressure, float $entropy, float $temperature): void
+    {
+        $this->assertRelativelyEquals($temperature, BackwardEquations::temperatureFromPressureAndEntropy($pressure, $entropy), 'T');
+    }
+
+    public function test_boundary_2bc_matches_its_verification_point(): void
+    {
+        $this->assertRelativelyEquals(0.100000000e3, Region2Backward::boundary2bcPressure(0.3516004323e4), 'pressure');
+        $this->assertRelativelyEquals(0.3516004323e4, Region2Backward::boundary2bcEnthalpy(0.100000000e3), 'enthalpy');
     }
 
     public function test_boundary_23_matches_its_verification_point(): void
