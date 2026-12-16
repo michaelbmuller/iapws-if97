@@ -29,7 +29,8 @@ First release.
   point and within the tolerated differences from the basic equations.
 - Pressure-enthalpy and pressure-entropy states solved from the basic equations, including region 3
   and two-phase mixtures.
-- `OutOfRangeException` for states outside the range of validity, including NaN and infinite inputs,
+- `OutOfRangeException` for states outside the range of validity, including NaN and infinite inputs
+  and pressures below 1e-100 MPa (`Constants::MINIMUM_PRESSURE`), where the equations underflow,
   `InvalidArgumentException` for a vapor quality outside 0 to 1, and `ConvergenceException` when a
   solver fails to converge, all implementing `ExceptionInterface`.
 - PHPStan at the maximum level in CI.

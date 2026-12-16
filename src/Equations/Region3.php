@@ -7,6 +7,7 @@ use IapwsIf97\Exceptions\ConvergenceException;
 use IapwsIf97\Exceptions\OutOfRangeException;
 use IapwsIf97\Region;
 use IapwsIf97\State;
+use IapwsIf97\Support\StateSolver;
 
 /**
  * Basic equation for region 3 (near-critical), IAPWS-IF97 Eq. (28) and Tables 30 and 31.
@@ -126,18 +127,7 @@ final class Region3
 
         // Report the requested pressure rather than the one recomputed from the solved density,
         // which differs by round-off and could fall just outside 100 MPa.
-        return new State(
-            region: $state->region,
-            pressure: $pressure,
-            temperature: $temperature,
-            specificVolume: $state->specificVolume,
-            specificInternalEnergy: $state->specificInternalEnergy,
-            specificEnthalpy: $state->specificEnthalpy,
-            specificEntropy: $state->specificEntropy,
-            isobaricHeatCapacity: $state->isobaricHeatCapacity,
-            isochoricHeatCapacity: $state->isochoricHeatCapacity,
-            speedOfSound: $state->speedOfSound,
-        );
+        return StateSolver::withPressure($state, $pressure);
     }
 
     /**

@@ -298,8 +298,9 @@ final class Steam
     /**
      * Two-phase properties at vapor quality (0 to 1) and density (kg/m³).
      *
-     * Near 277 K the saturated-liquid density has a maximum, so at low qualities two saturation
-     * temperatures can match; the lower is returned.
+     * Two saturation temperatures can match: at low qualities near 277 K, where the
+     * saturated-liquid density has a maximum, and at qualities up to about 0.45 near the
+     * critical point, where the mixture density has a maximum. The lower is returned.
      *
      * @throws OutOfRangeException
      * @throws InvalidArgumentException

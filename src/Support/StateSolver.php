@@ -31,9 +31,6 @@ final class StateSolver
     /** Tolerance of the solvers in the natural logarithm of pressure, so a relative tolerance. */
     private const float LOG_PRESSURE_TOLERANCE = 1e-12;
 
-    /** Lowest pressure searched for vapor, MPa. */
-    private const float LOWEST_PRESSURE = 1e-12;
-
     /** Grid points per segment when looking for the first of several roots. */
     private const int GRID_POINTS = 80;
 
@@ -247,7 +244,7 @@ final class StateSolver
         self::assertFinite($target, $propertyName);
 
         $highest = log(self::highestPressure($temperature));
-        $lowest = log(self::LOWEST_PRESSURE);
+        $lowest = log(Constants::MINIMUM_PRESSURE);
         $slack = self::slack($target, $propertyName);
         $valueOnSide = fn (?bool $liquidSide): \Closure => fn (float $logPressure): float => $property(self::stateOnSide(self::pressureAt($logPressure), $temperature, $liquidSide)) - $target;
 
@@ -377,7 +374,30 @@ final class StateSolver
             throw self::densityOutOfRange($temperature, $density);
         }
 
-        return Region3::stateAtDensity($density, $temperature);
+        $state = Region3::stateAtDensity($density, $temperature);
+
+        // A density within the slack of the 100 MPa density gives a pressure just above 100 MPa.
+        return $state->pressure > Constants::MAXIMUM_PRESSURE ? self::withPressure($state, Constants::MAXIMUM_PRESSURE) : $state;
+    }
+
+    /**
+     * The state with its pressure replaced, for round-off at the range limit.
+     */
+    public static function withPressure(State $state, float $pressure): State
+    {
+        return new State(
+            region: $state->region,
+            pressure: $pressure,
+            temperature: $state->temperature,
+            specificVolume: $state->specificVolume,
+            specificInternalEnergy: $state->specificInternalEnergy,
+            specificEnthalpy: $state->specificEnthalpy,
+            specificEntropy: $state->specificEntropy,
+            isobaricHeatCapacity: $state->isobaricHeatCapacity,
+            isochoricHeatCapacity: $state->isochoricHeatCapacity,
+            speedOfSound: $state->speedOfSound,
+            quality: $state->quality,
+        );
     }
 
     /**
@@ -479,7 +499,7 @@ final class StateSolver
      */
     private static function enthalpyPressureRange(float $enthalpy): array
     {
-        $lowestLog = log(self::LOWEST_PRESSURE);
+        $lowestLog = log(Constants::MINIMUM_PRESSURE);
         $highestLog = log(Constants::MAXIMUM_PRESSURE);
         $saturationLog = log(Constants::MINIMUM_SATURATION_PRESSURE);
         // From the lowest saturation pressure up, the lowest enthalpy is that of liquid at
@@ -545,12 +565,12 @@ final class StateSolver
     }
 
     /**
-     * The pressure (MPa) at a natural logarithm of pressure, kept within 100 MPa, which
-     * exp(log(100)) exceeds by round-off.
+     * The pressure (MPa) at a natural logarithm of pressure, kept within the range, which
+     * exp(log()) of a limit can pass by round-off.
      */
     private static function pressureAt(float $logPressure): float
     {
-        return min(exp($logPressure), Constants::MAXIMUM_PRESSURE);
+        return max(min(exp($logPressure), Constants::MAXIMUM_PRESSURE), Constants::MINIMUM_PRESSURE);
     }
 
     private static function below(float $logPressure): float
@@ -567,7 +587,7 @@ final class StateSolver
         // Kept within the bounds, which exp(log()) can pass by round-off; past the B23 pressure
         // the vapor side would switch to region 3.
         $stateAt = fn (float $logPressure): State => self::stateOnSide(
-            max(min(exp($logPressure), $upperPressure), $lowerPressure ?? 0.0),
+            max(min(exp($logPressure), $upperPressure), $lowerPressure ?? Constants::MINIMUM_PRESSURE),
             $temperature,
             $liquidSide,
         );
@@ -586,11 +606,12 @@ final class StateSolver
         } else {
             // Start from the ideal-gas pressure, which is close at low density, and lower it
             // until the density is bracketed.
-            $lower = min(log($density * Constants::GAS_CONSTANT * $temperature / 1000.0 / 10.0), $upper - 1.0);
+            $lowest = log(Constants::MINIMUM_PRESSURE);
+            $lower = max(min(log($density * Constants::GAS_CONSTANT * $temperature / 1000.0 / 10.0), $upper - 1.0), $lowest);
             $lowerValue = $valueAt($lower);
 
-            for ($i = 0; $lowerValue > 0.0 && $i < self::MAXIMUM_ITERATIONS; $i++) {
-                $lower -= 2.0;
+            for ($i = 0; $lowerValue > 0.0 && $lower > $lowest && $i < self::MAXIMUM_ITERATIONS; $i++) {
+                $lower = max($lower - 2.0, $lowest);
                 $lowerValue = $valueAt($lower);
             }
         }
@@ -804,8 +825,8 @@ final class StateSolver
 
     public static function assertPressure(float $pressure): void
     {
-        if (! ($pressure > 0.0 && $pressure <= Constants::MAXIMUM_PRESSURE)) {
-            throw new OutOfRangeException('Pressure '.var_export($pressure, true).' MPa is outside 0 MPa to 100 MPa.');
+        if (! ($pressure >= Constants::MINIMUM_PRESSURE && $pressure <= Constants::MAXIMUM_PRESSURE)) {
+            throw new OutOfRangeException('Pressure '.var_export($pressure, true).' MPa is outside 1e-100 MPa to 100 MPa.');
         }
     }
 

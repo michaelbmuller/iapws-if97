@@ -175,6 +175,27 @@ final class StatePairsTest extends TestCase
         $this->assertEqualsWithDelta(500.0, $state->temperature, 1e-6);
     }
 
+    public function test_region_3_states_at_temperature_and_density_stay_within_100_mpa(): void
+    {
+        $density = Steam::fromPressureAndTemperature(100.0, 650.0)->density;
+
+        $this->assertLessThanOrEqual(100.0, Steam::fromTemperatureAndDensity(650.0, $density)->pressure);
+        $this->assertLessThanOrEqual(100.0, Steam::fromTemperatureAndDensity(650.0, $density * (1.0 + 9e-10))->pressure);
+    }
+
+    public function test_entropy_pairs_reach_very_low_pressures(): void
+    {
+        $state = Steam::fromPressureAndTemperature(1e-90, 500.0);
+
+        $this->assertEqualsWithDelta(1e-90, Steam::fromTemperatureAndEntropy(500.0, $state->specificEntropy)->pressure, 1e-96);
+        $this->assertEqualsWithDelta(1e-90, Steam::fromEnthalpyAndEntropy($state->specificEnthalpy, $state->specificEntropy)->pressure, 1e-96);
+    }
+
+    public function test_states_at_the_lowest_saturation_pressure_are_not_below_273_15_k(): void
+    {
+        $this->assertGreaterThanOrEqual(273.15, Steam::fromPressureAndEnthalpy(0.000611212677, 1000.0)->temperature);
+    }
+
     /**
      * @return array<string, array{array<string, float>, class-string<\Throwable>}>
      */
@@ -196,6 +217,9 @@ final class StatePairsTest extends TestCase
             'entropy and quality, too high' => [['entropy' => 20.0, 'quality' => 0.5], OutOfRangeException::class],
             'quality and density, negative density' => [['quality' => 0.5, 'density' => -1.0], OutOfRangeException::class],
             'quality and density, too dense' => [['quality' => 0.5, 'density' => 2000.0], OutOfRangeException::class],
+            'temperature and density, below the pressure floor' => [['temperature' => 300.0, 'density' => 1e-160], OutOfRangeException::class],
+            'enthalpy and density, below the pressure floor' => [['enthalpy' => 2500.0, 'density' => 1e-160], OutOfRangeException::class],
+            'pressure and temperature, below the pressure floor' => [['pressure' => 1e-300, 'temperature' => 300.0], OutOfRangeException::class],
         ];
     }
 

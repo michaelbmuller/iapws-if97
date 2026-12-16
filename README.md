@@ -71,17 +71,21 @@ heat capacities or speed of sound.
   inconsistency limits where the basic equations meet (Tables 43 and 44), and against the
   tolerated differences between the backward and basic equations (Eqs. (12) and (14) and
   Tables 23 and 28).
-- 273.15 K to 1073.15 K up to 100 MPa, and 1073.15 K to 2273.15 K up to 50 MPa. States outside this
-  range, including NaN or infinite inputs, throw `IapwsIf97\Exceptions\OutOfRangeException`; a vapor
-  quality outside 0 to 1, or NaN, throws `IapwsIf97\Exceptions\InvalidArgumentException`; and a
-  solver that fails to converge throws `IapwsIf97\Exceptions\ConvergenceException`. All three
-  implement `IapwsIf97\Exceptions\ExceptionInterface`, so one `catch` handles any of them.
+- 273.15 K to 1073.15 K up to 100 MPa, and 1073.15 K to 2273.15 K up to 50 MPa, from a floor of
+  1e-100 MPa (`Constants::MINIMUM_PRESSURE`), below which the equations underflow. States outside
+  this range, including NaN or infinite inputs, throw `IapwsIf97\Exceptions\OutOfRangeException`;
+  a vapor quality outside 0 to 1, or NaN, throws `IapwsIf97\Exceptions\InvalidArgumentException`;
+  and a solver that fails to converge throws `IapwsIf97\Exceptions\ConvergenceException`. All
+  three implement `IapwsIf97\Exceptions\ExceptionInterface`, so one `catch` handles any of them.
 - States not given by pressure and temperature are solved from the basic equations, so they're
   consistent with them everywhere, including regions 3 and 5 and two-phase states. Within about
   3 Pa of the critical pressure, where the saturation equations and region 3 disagree slightly, the
-  results can miss the given enthalpy by up to about 0.5 kJ/kg. The `Steam::backward*()` methods
-  give the IF97 backward-equation results for regions 1 and 2, to match other IF97 software that
-  uses them; they differ from the basic equations by at most 25 mK.
+  results can miss the given enthalpy by up to about 0.5 kJ/kg. Where regions meet, the basic
+  equations differ slightly (Tables 43 and 44), so a target that falls in that small step, such as
+  an entropy on the saturation line at 623.15 K, gives the state on the boundary, missing the
+  target by the size of the step. The `Steam::backward*()` methods give the IF97 backward-equation
+  results for regions 1 and 2, to match other IF97 software that uses them; they differ from the
+  basic equations by at most 25 mK.
 - The metastable-vapor equation covers the triple-point pressure to 10 MPa, from the
   saturated-vapor line to the 5 % equilibrium moisture line.
 

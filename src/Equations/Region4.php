@@ -49,6 +49,9 @@ final class Region4
 
     /**
      * Saturation temperature (K) at pressure (MPa), Eq. (31).
+     *
+     * Eq. (31) gives 273.149 999 99 K at the lowest saturation pressure, so the result is kept
+     * at or above 273.15 K, the lowest temperature of the range.
      */
     public static function saturationTemperature(float $pressure): float
     {
@@ -63,6 +66,6 @@ final class Region4
         $g = $n[2] * $beta * $beta + $n[5] * $beta + $n[8];
         $d = 2.0 * $g / (-$f - sqrt($f * $f - 4.0 * $e * $g));
 
-        return ($n[10] + $d - sqrt(($n[10] + $d) ** 2 - 4.0 * ($n[9] + $n[10] * $d))) / 2.0;
+        return max(($n[10] + $d - sqrt(($n[10] + $d) ** 2 - 4.0 * ($n[9] + $n[10] * $d))) / 2.0, Constants::MINIMUM_TEMPERATURE);
     }
 }

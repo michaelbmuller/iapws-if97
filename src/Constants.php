@@ -34,6 +34,12 @@ final class Constants
     /** Highest temperature covered by region 5, K. */
     public const float MAXIMUM_TEMPERATURE = 2273.15;
 
+    /**
+     * Lowest pressure accepted, MPa. Regions 2 and 5 extend down to zero pressure, but below
+     * about 1e-160 MPa their terms underflow, so pressures are taken from this floor up.
+     */
+    public const float MINIMUM_PRESSURE = 1e-100;
+
     /** Highest pressure covered by regions 1 to 3, MPa. */
     public const float MAXIMUM_PRESSURE = 100.0;
 
