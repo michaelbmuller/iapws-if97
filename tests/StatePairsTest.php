@@ -2,6 +2,7 @@
 
 namespace IapwsIf97\Tests;
 
+use IapwsIf97\Exceptions\AmbiguousStateException;
 use IapwsIf97\Exceptions\InvalidArgumentException;
 use IapwsIf97\Exceptions\OutOfRangeException;
 use IapwsIf97\Region;
@@ -47,17 +48,27 @@ final class StatePairsTest extends TestCase
     }
 
     /**
-     * Every pair recovers a state with the two given properties.
+     * Every pair gives a state with the two given properties, or, where they do not fix the
+     * state, lists every matching state, the original among them.
      */
     #[DataProvider('states')]
     public function test_every_pair_gives_a_state_with_both_properties(State $state): void
     {
         foreach (self::pairs($state) as [$first, $second]) {
             $values = [$first => self::property($state, $first), $second => self::property($state, $second)];
-            $result = Steam::from(...$values);
 
-            foreach ($values as $name => $value) {
-                $this->assertEqualsWithDelta($value, self::property($result, $name), self::tolerance($name, $value), "{$first} and {$second}: {$name}");
+            try {
+                $results = [Steam::from(...$values)];
+            } catch (AmbiguousStateException $exception) {
+                $results = $exception->states;
+                $this->assertGreaterThan(1, count($results));
+                $this->assertTrue(self::includes($results, $state), "{$first} and {$second}: the original state is among the matches");
+            }
+
+            foreach ($results as $result) {
+                foreach ($values as $name => $value) {
+                    $this->assertEqualsWithDelta($value, self::property($result, $name), self::tolerance($name, $value), "{$first} and {$second}: {$name}");
+                }
             }
         }
     }
@@ -118,52 +129,71 @@ final class StatePairsTest extends TestCase
         $this->assertEqualsWithDelta(0.25, $state->quality, 1e-12);
     }
 
-    public function test_temperature_and_enthalpy_give_the_lowest_pressure_state(): void
+    public function test_temperature_and_enthalpy_of_compressed_liquid_do_not_fix_the_state(): void
     {
         // Compressed liquid at 300 K and 10 MPa has an enthalpy that a wet mixture at the
         // saturation pressure also has.
         $liquid = Steam::fromPressureAndTemperature(10.0, 300.0);
 
-        $state = Steam::fromTemperatureAndEnthalpy(300.0, $liquid->specificEnthalpy);
+        $states = $this->ambiguousStates(fn () => Steam::fromTemperatureAndEnthalpy(300.0, $liquid->specificEnthalpy));
 
-        $this->assertSame(Region::TwoPhase, $state->region);
-        $this->assertEqualsWithDelta($liquid->specificEnthalpy, $state->specificEnthalpy, 1e-9);
-        $this->assertLessThan($liquid->pressure, $state->pressure);
+        $this->assertCount(2, $states);
+        $this->assertSame(Region::TwoPhase, $states[0]->region);
+        $this->assertEqualsWithDelta(10.0, $states[1]->pressure, 1e-9);
     }
 
-    public function test_temperature_and_enthalpy_find_the_lower_pressure_along_a_liquid_isotherm(): void
+    public function test_temperature_and_enthalpy_find_both_sides_of_a_liquid_enthalpy_minimum(): void
     {
         // Along the 550 K isotherm the liquid enthalpy falls to a minimum near 35.6 MPa and
         // rises again, staying below the saturated-liquid enthalpy at 50 MPa.
         $high = Steam::fromPressureAndTemperature(50.0, 550.0);
 
-        $state = Steam::fromTemperatureAndEnthalpy(550.0, $high->specificEnthalpy);
+        $states = $this->ambiguousStates(fn () => Steam::fromTemperatureAndEnthalpy(550.0, $high->specificEnthalpy));
 
-        $this->assertSame(Region::CompressedLiquid, $state->region);
-        $this->assertEqualsWithDelta($high->specificEnthalpy, $state->specificEnthalpy, 1e-9);
-        $this->assertLessThan(35.6, $state->pressure);
+        $this->assertCount(2, $states);
+        $this->assertLessThan(35.6, $states[0]->pressure);
+        $this->assertEqualsWithDelta(50.0, $states[1]->pressure, 1e-9);
     }
 
-    public function test_pressure_and_density_give_the_lower_temperature_near_the_density_maximum(): void
+    public function test_pressure_and_density_near_the_density_maximum_do_not_fix_the_state(): void
     {
         // At 0.1 MPa liquid water is densest near 277 K, so 280 K and a temperature below 277 K
         // share a density.
         $warm = Steam::fromPressureAndTemperature(0.1, 280.0);
 
-        $state = Steam::fromPressureAndDensity(0.1, $warm->density);
+        $states = $this->ambiguousStates(fn () => Steam::fromPressureAndDensity(0.1, $warm->density));
 
-        $this->assertEqualsWithDelta($warm->density, $state->density, 1e-9);
-        $this->assertLessThan(277.0, $state->temperature);
+        $this->assertCount(2, $states);
+        $this->assertLessThan(277.0, $states[0]->temperature);
+        $this->assertEqualsWithDelta(280.0, $states[1]->temperature, 1e-6);
     }
 
-    public function test_enthalpy_and_quality_give_the_lower_temperature(): void
+    public function test_enthalpy_and_quality_near_the_saturated_vapor_enthalpy_peak_do_not_fix_the_state(): void
     {
         // The saturated-vapor enthalpy peaks near 3 MPa, so 2750 kJ/kg is saturated vapor at two
         // temperatures.
-        $state = Steam::fromEnthalpyAndQuality(2750.0, 1.0);
+        $states = $this->ambiguousStates(fn () => Steam::fromEnthalpyAndQuality(2750.0, 1.0));
 
-        $this->assertEqualsWithDelta(2750.0, $state->specificEnthalpy, 1e-6);
-        $this->assertLessThan(450.0, $state->temperature);
+        $this->assertCount(2, $states);
+        $this->assertLessThan(450.0, $states[0]->temperature);
+        $this->assertGreaterThan(550.0, $states[1]->temperature);
+    }
+
+    public function test_ambiguous_pairs_say_which_states_match(): void
+    {
+        $this->expectException(AmbiguousStateException::class);
+        $this->expectExceptionMessageMatches('/match 2 states.*two-phase.*compressed liquid/');
+
+        Steam::fromTemperatureAndEnthalpy(300.0, Steam::fromPressureAndTemperature(10.0, 300.0)->specificEnthalpy);
+    }
+
+    public function test_pairs_that_fix_vapor_states_return_them(): void
+    {
+        $vapor = Steam::fromPressureAndTemperature(1.0, 500.0);
+
+        $this->assertEqualsWithDelta(1.0, Steam::fromTemperatureAndEnthalpy(500.0, $vapor->specificEnthalpy)->pressure, 1e-9);
+        $this->assertEqualsWithDelta(1.0, Steam::fromTemperatureAndEntropy(500.0, $vapor->specificEntropy)->pressure, 1e-9);
+        $this->assertEqualsWithDelta(500.0, Steam::fromPressureAndDensity(1.0, $vapor->density)->temperature, 1e-6);
     }
 
     public function test_quality_and_density_give_a_saturated_state(): void
@@ -217,6 +247,9 @@ final class StatePairsTest extends TestCase
             'entropy and quality, too high' => [['entropy' => 20.0, 'quality' => 0.5], OutOfRangeException::class],
             'quality and density, negative density' => [['quality' => 0.5, 'density' => -1.0], OutOfRangeException::class],
             'quality and density, too dense' => [['quality' => 0.5, 'density' => 2000.0], OutOfRangeException::class],
+            'temperature and enthalpy, NaN temperature' => [['temperature' => NAN, 'enthalpy' => 100.0], OutOfRangeException::class],
+            'pressure and density, NaN pressure' => [['pressure' => NAN, 'density' => 1.0], OutOfRangeException::class],
+            'quality and density, NaN quality' => [['quality' => NAN, 'density' => 1.0], InvalidArgumentException::class],
             'temperature and density, below the pressure floor' => [['temperature' => 300.0, 'density' => 1e-160], OutOfRangeException::class],
             'enthalpy and density, below the pressure floor' => [['enthalpy' => 2500.0, 'density' => 1e-160], OutOfRangeException::class],
             'pressure and temperature, below the pressure floor' => [['pressure' => 1e-300, 'temperature' => 300.0], OutOfRangeException::class],
@@ -264,6 +297,41 @@ final class StatePairsTest extends TestCase
             'quality' => $state->quality ?? NAN,
             default => $state->density,
         };
+    }
+
+    /**
+     * The states listed by the AmbiguousStateException the call throws.
+     *
+     * @param  callable(): State  $call
+     * @return list<State>
+     */
+    private function ambiguousStates(callable $call): array
+    {
+        try {
+            $call();
+        } catch (AmbiguousStateException $exception) {
+            return $exception->states;
+        }
+
+        $this->fail('Expected AmbiguousStateException.');
+    }
+
+    /**
+     * Whether the state is among the states, by pressure, temperature, and quality.
+     *
+     * @param  list<State>  $states
+     */
+    private static function includes(array $states, State $state): bool
+    {
+        foreach ($states as $candidate) {
+            if (abs($candidate->pressure - $state->pressure) <= 1e-6 * $state->pressure
+                && abs($candidate->temperature - $state->temperature) <= 1e-6
+                && abs(self::wetness($candidate) - self::wetness($state)) <= 1e-7) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

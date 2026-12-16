@@ -21,7 +21,8 @@ First release.
 - States from any two of pressure, temperature, specific enthalpy, specific entropy, vapor
   quality, and density, through `Steam::from()` and a `from*And*()` method for each pair, solved
   from the basic equations; region 3 states at temperature and density come straight from
-  Eq. (28).
+  Eq. (28). Pairs that match more than one state throw `AmbiguousStateException`, which lists the
+  matching states.
 - The supplementary equation for metastable vapor, Eq. (18), through
   `Steam::metastableVaporFromPressureAndTemperature()`, verified against Table 18.
 - The backward equations T(p,h) and T(p,s) for regions 1 and 2 and the B2bc boundary, through
@@ -31,8 +32,9 @@ First release.
   and two-phase mixtures.
 - `OutOfRangeException` for states outside the range of validity, including NaN and infinite inputs
   and pressures below 1e-100 MPa (`Constants::MINIMUM_PRESSURE`), where the equations underflow,
-  `InvalidArgumentException` for a vapor quality outside 0 to 1, and `ConvergenceException` when a
-  solver fails to converge, all implementing `ExceptionInterface`.
+  `InvalidArgumentException` for a vapor quality outside 0 to 1, `AmbiguousStateException` for two
+  properties that match more than one state, and `ConvergenceException` when a solver fails to
+  converge, all implementing `ExceptionInterface`.
 - PHPStan at the maximum level in CI.
 
 [Unreleased]: https://github.com/michaelbmuller/iapws-if97/compare/v1.0.0...HEAD

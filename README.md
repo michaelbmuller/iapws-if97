@@ -50,11 +50,23 @@ Steam::fromEntropyAndQuality(6.0, 0.8);          // 394.56 K
 ```
 
 Temperature and density, enthalpy and entropy, enthalpy and density, and entropy and density
-always fix a single state. The other pairs can match more than one state; then the state at the
-lowest pressure (temperature with enthalpy or entropy) or the lowest temperature (pressure with
-density, and quality with enthalpy, entropy, or density) is returned. For example, temperature and
-enthalpy give a wet mixture, not compressed liquid, wherever both have that enthalpy at that
-temperature. Each method's docblock says where this happens.
+always fix a single state. The other pairs can match more than one state, and then the method
+throws `IapwsIf97\Exceptions\AmbiguousStateException` rather than choose one; its `states`
+property lists every match. For example, at 300 K an enthalpy of 120 kJ/kg belongs both to a wet
+mixture at 3.54 kPa and to compressed liquid at 8.09 MPa:
+
+```php
+use IapwsIf97\Exceptions\AmbiguousStateException;
+
+try {
+    $state = Steam::from(temperature: 300.0, enthalpy: 120.0);
+} catch (AmbiguousStateException $e) {
+    $e->states; // [two-phase at 0.00354 MPa, compressed liquid at 8.09 MPa]
+}
+```
+
+Each method's docblock says where its pair can be ambiguous. States that differ by less than IF97
+permits between its own equations (Tables 43 and 44) count as one.
 
 Units are MPa, K, kJ/kg, kJ/(kg·K), m³/kg, kg/m³, and m/s. Each `State` has the pressure,
 temperature, specific volume, density, specific internal energy, enthalpy, entropy, isobaric and
@@ -75,8 +87,10 @@ heat capacities or speed of sound.
   1e-100 MPa (`Constants::MINIMUM_PRESSURE`), below which the equations underflow. States outside
   this range, including NaN or infinite inputs, throw `IapwsIf97\Exceptions\OutOfRangeException`;
   a vapor quality outside 0 to 1, or NaN, throws `IapwsIf97\Exceptions\InvalidArgumentException`;
-  and a solver that fails to converge throws `IapwsIf97\Exceptions\ConvergenceException`. All
-  three implement `IapwsIf97\Exceptions\ExceptionInterface`, so one `catch` handles any of them.
+  two properties that match more than one state throw
+  `IapwsIf97\Exceptions\AmbiguousStateException`, a subclass of `InvalidArgumentException`; and a
+  solver that fails to converge throws `IapwsIf97\Exceptions\ConvergenceException`. All of them
+  implement `IapwsIf97\Exceptions\ExceptionInterface`, so one `catch` handles any of them.
 - States not given by pressure and temperature are solved from the basic equations, so they're
   consistent with them everywhere, including regions 3 and 5 and two-phase states. Within about
   3 Pa of the critical pressure, where the saturation equations and region 3 disagree slightly, the

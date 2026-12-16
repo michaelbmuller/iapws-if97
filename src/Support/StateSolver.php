@@ -9,17 +9,18 @@ use IapwsIf97\Equations\Region2;
 use IapwsIf97\Equations\Region3;
 use IapwsIf97\Equations\Region4;
 use IapwsIf97\Equations\Region5;
+use IapwsIf97\Exceptions\AmbiguousStateException;
 use IapwsIf97\Exceptions\ConvergenceException;
 use IapwsIf97\Exceptions\OutOfRangeException;
+use IapwsIf97\Region;
 use IapwsIf97\State;
 
 /**
  * Solves the basic equations for states given by two properties other than pressure and
  * temperature.
  *
- * Where several states share the two properties, the state at the lowest pressure is returned
- * for searches along an isotherm, and the state at the lowest temperature for searches along an
- * isobar or the saturation line.
+ * Where the two properties can belong to more than one state, the searches find every match and
+ * throw AmbiguousStateException when there is more than one.
  *
  * @internal Not part of the public API; it may change in any release.
  */
@@ -31,7 +32,7 @@ final class StateSolver
     /** Tolerance of the solvers in the natural logarithm of pressure, so a relative tolerance. */
     private const float LOG_PRESSURE_TOLERANCE = 1e-12;
 
-    /** Grid points per segment when looking for the first of several roots. */
+    /** Grid points per segment when looking for every root. */
     private const int GRID_POINTS = 80;
 
     private const int MAXIMUM_ITERATIONS = 200;
@@ -175,70 +176,53 @@ final class StateSolver
     }
 
     /**
-     * The state at pressure (MPa) where a property matches its target, searching from the lowest
-     * temperature up: compressed liquid, then the two-phase mixture, then vapor. The first match
-     * is returned.
+     * The state at pressure (MPa) where a property matches its target, from every match in the
+     * compressed liquid, the two-phase mixture, and the vapor.
      *
      * @param  callable(State): float  $property  a property that mixes linearly with quality
      *
      * @throws OutOfRangeException
+     * @throws AmbiguousStateException
      * @throws ConvergenceException
      */
-    public static function alongIsobar(float $pressure, float $target, callable $property, string $propertyName, string $targetDescription): State
+    public static function alongIsobar(float $pressure, float $target, callable $property, string $propertyName, string $given): State
     {
         self::assertPressure($pressure);
 
         $slack = self::slack($target, $propertyName);
-
         $lowest = Constants::MINIMUM_TEMPERATURE;
         $highest = self::highestTemperature($pressure);
-        $valueOnSide = fn (?bool $liquidSide): \Closure => fn (float $temperature): float => $property(self::stateOnSide($pressure, $temperature, $liquidSide)) - $target;
+        $statesOnSide = function (array $grid, ?bool $liquidSide) use ($pressure, $property, $target, $slack): array {
+            $stateAt = fn (float $temperature): State => self::stateOnSide($pressure, $temperature, $liquidSide);
+            /** @var list<float> $grid */
+            $roots = self::roots($grid, fn (float $temperature): float => $property($stateAt($temperature)) - $target, self::TEMPERATURE_TOLERANCE, $slack);
 
-        if (self::hasSaturation($pressure)) {
-            $saturationTemperature = Region4::saturationTemperature($pressure);
+            return array_map($stateAt, $roots);
+        };
 
-            if ($saturationTemperature > $lowest) {
-                $temperature = self::firstRoot(self::linearGrid($lowest, $saturationTemperature), $valueOnSide(true), self::TEMPERATURE_TOLERANCE, $slack);
-
-                if ($temperature !== null) {
-                    return self::stateOnSide($pressure, $temperature, true);
-                }
-            }
-
-            [$liquid, $vapor] = self::saturatedStates($pressure, $saturationTemperature);
-            $mixture = self::mixtureIfBetween($liquid, $vapor, $property, $target, $slack);
-
-            if ($mixture !== null) {
-                return $mixture;
-            }
-
-            $temperature = self::firstRoot(self::linearGrid($saturationTemperature, $highest), $valueOnSide(false), self::TEMPERATURE_TOLERANCE, $slack);
-
-            if ($temperature !== null) {
-                return self::stateOnSide($pressure, $temperature, false);
-            }
-        } else {
-            $temperature = self::firstRoot(self::linearGrid($lowest, $highest, 2 * self::GRID_POINTS), $valueOnSide(null), self::TEMPERATURE_TOLERANCE, $slack);
-
-            if ($temperature !== null) {
-                return self::stateOnSide($pressure, $temperature, null);
-            }
+        if (! self::hasSaturation($pressure)) {
+            return self::onlyState($statesOnSide(self::linearGrid($lowest, $highest, 2 * self::GRID_POINTS), null), $given);
         }
 
-        throw new OutOfRangeException("No state at {$pressure} MPa has {$targetDescription} within the range of IAPWS-IF97.");
+        $saturationTemperature = Region4::saturationTemperature($pressure);
+        $states = $saturationTemperature > $lowest ? $statesOnSide(self::linearGrid($lowest, $saturationTemperature), true) : [];
+        [$liquid, $vapor] = self::saturatedStates($pressure, $saturationTemperature);
+        $states[] = self::mixtureIfBetween($liquid, $vapor, $property, $target, $slack);
+
+        return self::onlyState([...$states, ...$statesOnSide(self::linearGrid($saturationTemperature, $highest), false)], $given);
     }
 
     /**
-     * The state at temperature (K) where a property matches its target, searching from the
-     * lowest pressure up: vapor, then the two-phase mixture, then compressed liquid. The first
-     * match is returned.
+     * The state at temperature (K) where a property matches its target, from every match in the
+     * vapor, the two-phase mixture, and the compressed liquid.
      *
      * @param  callable(State): float  $property  a property that mixes linearly with quality
      *
      * @throws OutOfRangeException
+     * @throws AmbiguousStateException
      * @throws ConvergenceException
      */
-    public static function alongIsotherm(float $temperature, float $target, callable $property, string $propertyName): State
+    public static function alongIsotherm(float $temperature, float $target, callable $property, string $propertyName, string $given): State
     {
         self::assertTemperature($temperature);
         self::assertFinite($target, $propertyName);
@@ -246,52 +230,38 @@ final class StateSolver
         $highest = log(self::highestPressure($temperature));
         $lowest = log(Constants::MINIMUM_PRESSURE);
         $slack = self::slack($target, $propertyName);
-        $valueOnSide = fn (?bool $liquidSide): \Closure => fn (float $logPressure): float => $property(self::stateOnSide(self::pressureAt($logPressure), $temperature, $liquidSide)) - $target;
+        $statesOnSide = function (array $grid, ?bool $liquidSide) use ($temperature, $property, $target, $slack): array {
+            $stateAt = fn (float $logPressure): State => self::stateOnSide(self::pressureAt($logPressure), $temperature, $liquidSide);
+            /** @var list<float> $grid */
+            $roots = self::roots($grid, fn (float $logPressure): float => $property($stateAt($logPressure)) - $target, self::LOG_PRESSURE_TOLERANCE, $slack);
 
-        if ($temperature < Constants::CRITICAL_TEMPERATURE) {
-            $saturationPressure = Region4::saturationPressure($temperature);
-            $logSaturationPressure = log($saturationPressure);
-            $grid = self::pressureGrid($lowest, $logSaturationPressure);
-            $logPressure = self::firstRoot($grid, $valueOnSide(false), self::LOG_PRESSURE_TOLERANCE, $slack);
+            return array_map($stateAt, $roots);
+        };
 
-            if ($logPressure !== null) {
-                return self::stateOnSide(self::pressureAt($logPressure), $temperature, false);
-            }
-
-            [$liquid, $vapor] = self::saturatedStates($saturationPressure, $temperature);
-            $mixture = self::mixtureIfBetween($liquid, $vapor, $property, $target, $slack);
-
-            if ($mixture !== null) {
-                return $mixture;
-            }
-
-            $grid = array_map(log(...), self::linearGrid($saturationPressure, exp($highest)));
-            $logPressure = self::firstRoot($grid, $valueOnSide(true), self::LOG_PRESSURE_TOLERANCE, $slack);
-
-            if ($logPressure !== null) {
-                return self::stateOnSide(self::pressureAt($logPressure), $temperature, true);
-            }
-        } else {
-            $logPressure = self::firstRoot(self::pressureGrid($lowest, $highest), $valueOnSide(null), self::LOG_PRESSURE_TOLERANCE, $slack);
-
-            if ($logPressure !== null) {
-                return self::stateOnSide(self::pressureAt($logPressure), $temperature, null);
-            }
+        if ($temperature >= Constants::CRITICAL_TEMPERATURE) {
+            return self::onlyState($statesOnSide(self::pressureGrid($lowest, $highest), null), $given);
         }
 
-        throw self::outOfRange($propertyName, $target, "{$temperature} K");
+        $saturationPressure = Region4::saturationPressure($temperature);
+        $states = $statesOnSide(self::pressureGrid($lowest, log($saturationPressure)), false);
+        [$liquid, $vapor] = self::saturatedStates($saturationPressure, $temperature);
+        $states[] = self::mixtureIfBetween($liquid, $vapor, $property, $target, $slack);
+        $liquidGrid = array_map(log(...), self::linearGrid($saturationPressure, exp($highest)));
+
+        return self::onlyState([...$states, ...$statesOnSide($liquidGrid, true)], $given);
     }
 
     /**
      * The two-phase state of vapor quality (0 to 1) where a property of the mixture matches its
-     * target, searching from the lowest saturation temperature up. The first match is returned.
+     * target, from every match along the saturation line.
      *
      * @param  callable(State): float  $property
      *
      * @throws OutOfRangeException
+     * @throws AmbiguousStateException
      * @throws ConvergenceException
      */
-    public static function alongSaturation(float $quality, float $target, callable $property, string $propertyName, string $targetDescription): State
+    public static function alongSaturation(float $quality, float $target, callable $property, string $propertyName, string $given): State
     {
         $mixtureAt = function (float $temperature) use ($quality): State {
             [$liquid, $vapor] = self::saturatedStatesAtTemperature($temperature);
@@ -303,17 +273,94 @@ final class StateSolver
         $span = Constants::CRITICAL_TEMPERATURE - Constants::MINIMUM_TEMPERATURE;
         $grid = [];
 
-        for ($i = 0; $i <= 2 * self::GRID_POINTS; $i++) {
-            $grid[] = Constants::CRITICAL_TEMPERATURE - $span * (1.0 - $i / (2 * self::GRID_POINTS)) ** 2;
+        for ($i = 0; $i <= self::GRID_POINTS; $i++) {
+            $grid[] = Constants::CRITICAL_TEMPERATURE - $span * (1.0 - $i / self::GRID_POINTS) ** 2;
         }
 
-        $temperature = self::firstRoot($grid, fn (float $temperature): float => $property($mixtureAt($temperature)) - $target, self::TEMPERATURE_TOLERANCE, self::slack($target, $propertyName));
+        $roots = self::roots($grid, fn (float $temperature): float => $property($mixtureAt($temperature)) - $target, self::TEMPERATURE_TOLERANCE, self::slack($target, $propertyName));
 
-        if ($temperature === null) {
-            throw new OutOfRangeException("No two-phase state of vapor quality {$quality} has {$targetDescription}.");
+        return self::onlyState(array_map($mixtureAt, $roots), $given);
+    }
+
+    /**
+     * The one state among the matches, treating states that differ by less than IF97 permits
+     * between its own basic equations as one.
+     *
+     * @param  list<State|null>  $states  matches by increasing pressure or temperature, with null for none
+     *
+     * @throws OutOfRangeException when there is no match
+     * @throws AmbiguousStateException when there is more than one
+     */
+    private static function onlyState(array $states, string $given): State
+    {
+        $distinct = [];
+
+        foreach ($states as $state) {
+            if ($state === null) {
+                continue;
+            }
+
+            foreach ($distinct as $other) {
+                if (self::sameState($state, $other)) {
+                    continue 2;
+                }
+            }
+
+            $distinct[] = $state;
         }
 
-        return $mixtureAt($temperature);
+        if ($distinct === []) {
+            throw new OutOfRangeException('No state within the range of IAPWS-IF97 has '.lcfirst($given).'.');
+        }
+
+        if (count($distinct) === 1) {
+            return $distinct[0];
+        }
+
+        $descriptions = array_map(self::describe(...), $distinct);
+        $last = array_pop($descriptions);
+
+        throw new AmbiguousStateException(
+            "{$given} match ".count($distinct).' states, so they do not fix the state: '.implode(', ', $descriptions)." and {$last}. Give another pair of properties, such as pressure and temperature.",
+            $distinct,
+        );
+    }
+
+    /**
+     * Whether two states differ by less than the inconsistencies IF97 permits between its basic
+     * equations at region boundaries and on the saturation line (the Prague values in Tables 43
+     * and 44): 0.05 % in pressure and specific volume, 0.02 % in temperature, 0.2 kJ/kg in
+     * enthalpy, and 0.2 J/(kg·K) in entropy. Two-phase states are the same at the same
+     * temperature and quality, since near the critical point their other properties change
+     * faster than the solvers resolve temperature.
+     */
+    private static function sameState(State $state, State $other): bool
+    {
+        if (abs($state->pressure - $other->pressure) > 5e-4 * $other->pressure
+            || abs($state->temperature - $other->temperature) > 2e-4 * $other->temperature) {
+            return false;
+        }
+
+        if ($state->region === Region::TwoPhase && $other->region === Region::TwoPhase) {
+            return abs(($state->quality ?? 0.0) - ($other->quality ?? 0.0)) <= 1e-6;
+        }
+
+        return abs($state->specificVolume - $other->specificVolume) <= 5e-4 * $other->specificVolume
+            && abs($state->specificEnthalpy - $other->specificEnthalpy) <= 0.2
+            && abs($state->specificEntropy - $other->specificEntropy) <= 2e-4;
+    }
+
+    private static function describe(State $state): string
+    {
+        $phase = match ($state->region) {
+            Region::TwoPhase => 'two-phase, vapor quality '.round($state->quality ?? 0.0, 6),
+            Region::CompressedLiquid => 'compressed liquid',
+            Region::SuperheatedVapor => 'vapor',
+            Region::NearCritical => 'region 3',
+            Region::HighTemperature => 'region 5',
+        };
+
+        return sprintf('%.6g MPa and %.6g K (%s)', $state->pressure, $state->temperature, $phase);
     }
 
     /**
@@ -624,18 +671,23 @@ final class StateSolver
     }
 
     /**
-     * The first root along a grid of increasing points, or null.
+     * Every root along a grid of increasing points, in order.
      *
      * A local extremum between grid points is refined, so that two roots between neighboring
      * points are not missed: around an interior grid point closer to zero than its neighbors,
      * and in the first and last intervals when the function moves away from zero from the
-     * first point or towards it at the last. A value within the slack of zero counts as a root.
+     * first point or towards it at the last. At the two ends, a value within the slack of zero
+     * counts as a root, for round-off at the range limits; between them only a change of sign
+     * does, since where the function barely changes, such as the enthalpy of vapor at very low
+     * pressures, many points can lie within the slack.
      *
      * @param  list<float>  $grid
      * @param  callable(float): float  $function
+     * @return list<float>
      */
-    private static function firstRoot(array $grid, callable $function, float $tolerance, float $slack): ?float
+    private static function roots(array $grid, callable $function, float $tolerance, float $slack): array
     {
+        $roots = [];
         $values = [];
         $last = count($grid) - 1;
 
@@ -643,8 +695,16 @@ final class StateSolver
             $value = $function($point);
             $values[$i] = $value;
 
-            if (abs($value) <= $slack) {
-                return $point;
+            if (($i === 0 || $i === $last) && abs($value) <= $slack) {
+                $roots[] = $point;
+
+                continue;
+            }
+
+            if ($value === 0.0) {
+                $roots[] = $point;
+
+                continue;
             }
 
             if ($i === 0) {
@@ -653,49 +713,53 @@ final class StateSolver
 
             $previous = $values[$i - 1];
 
-            if (($previous < 0.0) !== ($value < 0.0)) {
-                return RootFinder::brent($function, $grid[$i - 1], $point, $previous, $value, $tolerance);
+            if ($previous === 0.0 || ($i === 1 && abs($previous) <= $slack)) {
+                continue;
             }
+
+            if (($previous < 0.0) !== ($value < 0.0)) {
+                $roots[] = RootFinder::brent($function, $grid[$i - 1], $point, $previous, $value, $tolerance);
+
+                continue;
+            }
+
+            $before = $values[$i - 2] ?? null;
 
             if ($i === 1 && abs($value) > abs($previous)) {
-                $root = self::rootBeforeExtremum($function, $grid[0], $point, $previous, $tolerance, $slack);
-            } elseif ($i >= 2 && abs($previous) < abs($values[$i - 2]) && abs($previous) < abs($value)) {
-                $root = self::rootBeforeExtremum($function, $grid[$i - 2], $point, $values[$i - 2], $tolerance, $slack);
-            } else {
-                $root = null;
-            }
-
-            if ($root === null && $i === $last && abs($value) < abs($previous)) {
-                $root = self::rootBeforeExtremum($function, $grid[$i - 1], $point, $previous, $tolerance, $slack);
-            }
-
-            if ($root !== null) {
-                return $root;
+                array_push($roots, ...self::rootsAroundExtremum($function, $grid[0], $point, $previous, $value, $tolerance, $slack));
+            } elseif ($before !== null && $before !== 0.0 && ($before < 0.0) === ($previous < 0.0) && abs($previous) < abs($before) && abs($previous) < abs($value)) {
+                array_push($roots, ...self::rootsAroundExtremum($function, $grid[$i - 2], $point, $before, $value, $tolerance, $slack));
+            } elseif ($i === $last && abs($value) < abs($previous)) {
+                array_push($roots, ...self::rootsAroundExtremum($function, $grid[$i - 1], $point, $previous, $value, $tolerance, $slack));
             }
         }
 
-        return null;
+        return $roots;
     }
 
     /**
-     * The root between the lower point and the extremum closest to zero between two points, or
-     * null if the function does not reach zero there.
+     * The roots on either side of the extremum closest to zero between two points where the
+     * function has the same sign: none if it does not reach zero, one if it only touches zero.
      *
      * @param  callable(float): float  $function
+     * @return list<float>
      */
-    private static function rootBeforeExtremum(callable $function, float $lower, float $upper, float $lowerValue, float $tolerance, float $slack): ?float
+    private static function rootsAroundExtremum(callable $function, float $lower, float $upper, float $lowerValue, float $upperValue, float $tolerance, float $slack): array
     {
         [$extremum, $extremumValue] = self::extremum($function, $lower, $upper, $lowerValue < 0.0, $tolerance);
 
         if (abs($extremumValue) <= $slack) {
-            return $extremum;
+            return [$extremum];
         }
 
-        if (($extremumValue < 0.0) !== ($lowerValue < 0.0)) {
-            return RootFinder::brent($function, $lower, $extremum, $lowerValue, $extremumValue, $tolerance);
+        if (($extremumValue < 0.0) === ($lowerValue < 0.0)) {
+            return [];
         }
 
-        return null;
+        return [
+            RootFinder::brent($function, $lower, $extremum, $lowerValue, $extremumValue, $tolerance),
+            RootFinder::brent($function, $extremum, $upper, $extremumValue, $upperValue, $tolerance),
+        ];
     }
 
     /**
