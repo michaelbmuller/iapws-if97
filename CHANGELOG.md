@@ -18,12 +18,13 @@ First release.
 - `Steam` states from pressure and temperature, enthalpy, entropy, or vapor quality, and from
   temperature and vapor quality; saturated liquid and vapor states; saturation pressure and
   temperature.
-- `Region3::stateAtDensity()` for region 3 states at density and temperature.
+- `Steam::nearCriticalFromDensityAndTemperature()` for region 3 states at density and
+  temperature.
 - The supplementary equation for metastable vapor, Eq. (18), through
   `Steam::metastableVaporFromPressureAndTemperature()`, verified against Table 18.
 - The backward equations T(p,h) and T(p,s) for regions 1 and 2 and the B2bc boundary, through
-  `BackwardEquations`, verified against Tables 7, 9, 24, and 29 and the B2bc check point and
-  within the tolerated differences from the basic equations.
+  the `Steam::backward*()` methods, verified against Tables 7, 9, 24, and 29 and the B2bc check
+  point and within the tolerated differences from the basic equations.
 - Pressure-enthalpy and pressure-entropy states solved from the basic equations, including region 3
   and two-phase mixtures.
 - `OutOfRangeException` for states outside the range of validity, including NaN and infinite inputs,

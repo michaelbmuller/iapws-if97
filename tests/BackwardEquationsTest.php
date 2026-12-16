@@ -2,7 +2,6 @@
 
 namespace IapwsIf97\Tests;
 
-use IapwsIf97\BackwardEquations;
 use IapwsIf97\Constants;
 use IapwsIf97\Equations\Boundary23;
 use IapwsIf97\Equations\Region1;
@@ -41,8 +40,8 @@ class BackwardEquationsTest extends TestCase
             $pressure = $this->random(Region4::saturationPressure($temperature), Constants::MAXIMUM_PRESSURE);
             $state = Region1::state($pressure, $temperature);
 
-            $largest['enthalpy'] = max($largest['enthalpy'], abs(BackwardEquations::temperatureFromPressureAndEnthalpy($pressure, $state->specificEnthalpy) - $temperature));
-            $largest['entropy'] = max($largest['entropy'], abs(BackwardEquations::temperatureFromPressureAndEntropy($pressure, $state->specificEntropy) - $temperature));
+            $largest['enthalpy'] = max($largest['enthalpy'], abs(Steam::backwardTemperatureFromPressureAndEnthalpy($pressure, $state->specificEnthalpy) - $temperature));
+            $largest['entropy'] = max($largest['entropy'], abs(Steam::backwardTemperatureFromPressureAndEntropy($pressure, $state->specificEntropy) - $temperature));
         }
 
         $this->assertLessThanOrEqual(self::REGION_1_TOLERANCE, $largest['enthalpy']);
@@ -62,8 +61,8 @@ class BackwardEquationsTest extends TestCase
             $temperature = $this->random($lowestTemperature, Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3);
             $state = Region2::state($pressure, $temperature);
 
-            $fromEnthalpy = abs(BackwardEquations::temperatureFromPressureAndEnthalpy($pressure, $state->specificEnthalpy) - $temperature);
-            $fromEntropy = abs(BackwardEquations::temperatureFromPressureAndEntropy($pressure, $state->specificEntropy) - $temperature);
+            $fromEnthalpy = abs(Steam::backwardTemperatureFromPressureAndEnthalpy($pressure, $state->specificEnthalpy) - $temperature);
+            $fromEntropy = abs(Steam::backwardTemperatureFromPressureAndEntropy($pressure, $state->specificEntropy) - $temperature);
 
             $enthalpySubregion = match (true) {
                 $pressure <= 4.0 => '2a',
@@ -87,8 +86,8 @@ class BackwardEquationsTest extends TestCase
 
     public function test_backward_states_use_the_basic_equation_of_the_region(): void
     {
-        $liquid = BackwardEquations::stateFromPressureAndEnthalpy(3.0, 500.0);
-        $vapor = BackwardEquations::stateFromPressureAndEntropy(8.0, 6.0);
+        $liquid = Steam::backwardStateFromPressureAndEnthalpy(3.0, 500.0);
+        $vapor = Steam::backwardStateFromPressureAndEntropy(8.0, 6.0);
 
         $this->assertSame(Region::CompressedLiquid, $liquid->region);
         $this->assertEqualsWithDelta(0.391798509e3, $liquid->temperature, 1e-6);
@@ -107,11 +106,23 @@ class BackwardEquationsTest extends TestCase
         foreach ([0.1, 1.0, 10.0, 16.0] as $pressure) {
             [$liquid, $vapor] = Steam::saturatedStatesAtPressure($pressure);
 
-            $this->assertSame(Region::CompressedLiquid, BackwardEquations::stateFromPressureAndEnthalpy($pressure, $liquid->specificEnthalpy)->region);
-            $this->assertSame(Region::SuperheatedVapor, BackwardEquations::stateFromPressureAndEnthalpy($pressure, $vapor->specificEnthalpy)->region);
-            $this->assertSame(Region::CompressedLiquid, BackwardEquations::stateFromPressureAndEntropy($pressure, $liquid->specificEntropy)->region);
-            $this->assertSame(Region::SuperheatedVapor, BackwardEquations::stateFromPressureAndEntropy($pressure, $vapor->specificEntropy)->region);
+            $this->assertSame(Region::CompressedLiquid, Steam::backwardStateFromPressureAndEnthalpy($pressure, $liquid->specificEnthalpy)->region);
+            $this->assertSame(Region::SuperheatedVapor, Steam::backwardStateFromPressureAndEnthalpy($pressure, $vapor->specificEnthalpy)->region);
+            $this->assertSame(Region::CompressedLiquid, Steam::backwardStateFromPressureAndEntropy($pressure, $liquid->specificEntropy)->region);
+            $this->assertSame(Region::SuperheatedVapor, Steam::backwardStateFromPressureAndEntropy($pressure, $vapor->specificEntropy)->region);
         }
+    }
+
+    /**
+     * At the lowest pressure Eq. (31) gives a saturation temperature a hair below 273.15 K.
+     */
+    public function test_backward_equations_accept_liquid_at_the_lowest_pressure(): void
+    {
+        $pressure = Constants::MINIMUM_SATURATION_PRESSURE;
+        $liquid = Region1::state($pressure, Constants::MINIMUM_TEMPERATURE);
+
+        $this->assertEqualsWithDelta(Constants::MINIMUM_TEMPERATURE, Steam::backwardTemperatureFromPressureAndEnthalpy($pressure, $liquid->specificEnthalpy), 0.025);
+        $this->assertEqualsWithDelta(Constants::MINIMUM_TEMPERATURE, Steam::backwardTemperatureFromPressureAndEntropy($pressure, $liquid->specificEntropy), 0.025);
     }
 
     /**
@@ -136,14 +147,14 @@ class BackwardEquationsTest extends TestCase
     {
         $this->expectException(OutOfRangeException::class);
 
-        BackwardEquations::temperatureFromPressureAndEnthalpy($pressure, $enthalpy);
+        Steam::backwardTemperatureFromPressureAndEnthalpy($pressure, $enthalpy);
     }
 
     public function test_backward_equations_reject_entropies_outside_regions_1_and_2(): void
     {
         $this->expectException(OutOfRangeException::class);
 
-        BackwardEquations::temperatureFromPressureAndEntropy(25.0, 4.4);
+        Steam::backwardTemperatureFromPressureAndEntropy(25.0, 4.4);
     }
 
     public function test_metastable_vapor_meets_the_basic_equation_on_the_saturated_vapor_line(): void
@@ -158,6 +169,18 @@ class BackwardEquationsTest extends TestCase
     }
 
     /**
+     * At low pressures the 5 % equilibrium moisture line, the low-temperature limit, is below
+     * 273.15 K: about 219 K at 0.001 MPa.
+     */
+    public function test_metastable_vapor_extends_below_273_15_k_at_low_pressure(): void
+    {
+        $state = Steam::metastableVaporFromPressureAndTemperature(0.001, 230.0);
+
+        $this->assertSame(230.0, $state->temperature);
+        $this->assertGreaterThan(0.0, $state->speedOfSound);
+    }
+
+    /**
      * @return array<string, array{float, float}>
      */
     public static function statesOutsideTheMetastableVaporRange(): array
@@ -165,6 +188,7 @@ class BackwardEquationsTest extends TestCase
         return [
             'superheated vapor' => [1.0, 460.0],
             'beyond the 5 % moisture line' => [1.0, 380.0],
+            'beyond the 5 % moisture line below 273.15 K' => [0.001, 210.0],
             'pressure above 10 MPa' => [12.0, 550.0],
             'pressure below the triple point' => [0.0006, 273.15],
             'NaN pressure' => [NAN, 400.0],

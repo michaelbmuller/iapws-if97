@@ -2,12 +2,14 @@
 
 namespace IapwsIf97;
 
+use IapwsIf97\Equations\BackwardEquations;
 use IapwsIf97\Equations\Boundary23;
 use IapwsIf97\Equations\Region1;
 use IapwsIf97\Equations\Region2;
 use IapwsIf97\Equations\Region3;
 use IapwsIf97\Equations\Region4;
 use IapwsIf97\Equations\Region5;
+use IapwsIf97\Exceptions\ConvergenceException;
 use IapwsIf97\Exceptions\InvalidArgumentException;
 use IapwsIf97\Exceptions\OutOfRangeException;
 use IapwsIf97\Support\RootFinder;
@@ -19,7 +21,8 @@ use IapwsIf97\Support\RootFinder;
  *
  * States at pressure and enthalpy or entropy are solved from the basic equations rather than
  * the IF97 backward equations, so they are consistent with the basic equations to within the
- * solver tolerance everywhere, including region 3.
+ * solver tolerance everywhere, including region 3. The backward*() methods give the IF97
+ * backward equations instead.
  */
 final class Steam
 {
@@ -37,6 +40,9 @@ final class Steam
      *
      * Where the pressure equals the saturation pressure of Eq. (30) at the temperature, the
      * saturated liquid is returned.
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
      */
     public static function fromPressureAndTemperature(float $pressure, float $temperature): State
     {
@@ -51,6 +57,9 @@ final class Steam
 
     /**
      * Properties at pressure (MPa) and specific enthalpy (kJ/kg).
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
      */
     public static function fromPressureAndEnthalpy(float $pressure, float $enthalpy): State
     {
@@ -59,6 +68,9 @@ final class Steam
 
     /**
      * Properties at pressure (MPa) and specific entropy (kJ/(kg·K)).
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
      */
     public static function fromPressureAndEntropy(float $pressure, float $entropy): State
     {
@@ -67,6 +79,10 @@ final class Steam
 
     /**
      * Two-phase properties at saturation pressure (MPa) and vapor quality (0 to 1).
+     *
+     * @throws OutOfRangeException
+     * @throws InvalidArgumentException
+     * @throws ConvergenceException
      */
     public static function fromPressureAndQuality(float $pressure, float $quality): State
     {
@@ -79,6 +95,10 @@ final class Steam
 
     /**
      * Two-phase properties at saturation temperature (K) and vapor quality (0 to 1).
+     *
+     * @throws OutOfRangeException
+     * @throws InvalidArgumentException
+     * @throws ConvergenceException
      */
     public static function fromTemperatureAndQuality(float $temperature, float $quality): State
     {
@@ -108,8 +128,10 @@ final class Steam
 
         $saturationTemperature = Region4::saturationTemperature($pressure);
 
-        if (! ($temperature >= Constants::MINIMUM_TEMPERATURE && $temperature <= $saturationTemperature)) {
-            throw new OutOfRangeException('Temperature '.var_export($temperature, true)." K is not between 273.15 K and the saturation temperature, {$saturationTemperature} K, at {$pressure} MPa.");
+        // The 5 % moisture line below, not 273.15 K, is the low-temperature limit: at low
+        // pressures it lies tens of kelvins below 273.15 K.
+        if (! ($temperature > 0.0 && $temperature <= $saturationTemperature)) {
+            throw new OutOfRangeException('Temperature '.var_export($temperature, true)." K is above the saturation temperature, {$saturationTemperature} K, at {$pressure} MPa, or not positive.");
         }
 
         [$liquid, $vapor] = self::saturatedStatesAtPressure($pressure);
@@ -124,9 +146,80 @@ final class Steam
     }
 
     /**
+     * Properties in region 3 at density (kg/m³) and temperature (K), from the basic equation,
+     * Eq. (28), which is explicit in density.
+     *
+     * The state must lie in region 3: at least 623.15 K, at or above the B23 boundary pressure,
+     * and at most 100 MPa. Below the critical temperature, a density between the saturated
+     * liquid and vapor densities gives the metastable or unstable single-phase values of
+     * Eq. (28), not a two-phase mixture.
+     *
+     * @throws OutOfRangeException
+     */
+    public static function nearCriticalFromDensityAndTemperature(float $density, float $temperature): State
+    {
+        return Region3::stateAtDensity($density, $temperature);
+    }
+
+    /**
+     * Temperature (K) at pressure (MPa) and specific enthalpy (kJ/kg) from the IF97 backward
+     * equations, Eq. (11) in region 1 and Eqs. (22) to (24) in region 2.
+     *
+     * The backward equations give the temperature without iteration and agree with the basic
+     * equations within 25 mK in region 1 and subregion 2c and 10 mK in subregions 2a and 2b.
+     * Use them to match other IF97 software that uses them; fromPressureAndEnthalpy() solves
+     * the basic equations instead and covers every region.
+     *
+     * @throws OutOfRangeException outside regions 1 and 2, or below 611.2127 Pa
+     */
+    public static function backwardTemperatureFromPressureAndEnthalpy(float $pressure, float $enthalpy): float
+    {
+        return BackwardEquations::temperatureFromPressureAndEnthalpy($pressure, $enthalpy);
+    }
+
+    /**
+     * Temperature (K) at pressure (MPa) and specific entropy (kJ/(kg·K)) from the IF97 backward
+     * equations, Eq. (13) in region 1 and Eqs. (25) to (27) in region 2.
+     *
+     * @throws OutOfRangeException outside regions 1 and 2, or below 611.153 Pa
+     */
+    public static function backwardTemperatureFromPressureAndEntropy(float $pressure, float $entropy): float
+    {
+        return BackwardEquations::temperatureFromPressureAndEntropy($pressure, $entropy);
+    }
+
+    /**
+     * Properties at pressure (MPa) and specific enthalpy (kJ/kg) as IF97 intends the backward
+     * equations to be used: the backward temperature, then the basic equation of the same region.
+     *
+     * The region's own equation is used even where the backward temperature lies up to its
+     * tolerance beyond the saturation line, so a liquid stays a liquid.
+     *
+     * @throws OutOfRangeException outside regions 1 and 2, or below 611.2127 Pa
+     */
+    public static function backwardStateFromPressureAndEnthalpy(float $pressure, float $enthalpy): State
+    {
+        return BackwardEquations::stateFromPressureAndEnthalpy($pressure, $enthalpy);
+    }
+
+    /**
+     * Properties at pressure (MPa) and specific entropy (kJ/(kg·K)) as IF97 intends the backward
+     * equations to be used: the backward temperature, then the basic equation of the same region.
+     *
+     * @throws OutOfRangeException outside regions 1 and 2, or below 611.153 Pa
+     */
+    public static function backwardStateFromPressureAndEntropy(float $pressure, float $entropy): State
+    {
+        return BackwardEquations::stateFromPressureAndEntropy($pressure, $entropy);
+    }
+
+    /**
      * The saturated liquid and saturated vapor at pressure (MPa).
      *
      * @return array{State, State}
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
      */
     public static function saturatedStatesAtPressure(float $pressure): array
     {
@@ -137,6 +230,9 @@ final class Steam
      * The saturated liquid and saturated vapor at temperature (K).
      *
      * @return array{State, State}
+     *
+     * @throws OutOfRangeException
+     * @throws ConvergenceException
      */
     public static function saturatedStatesAtTemperature(float $temperature): array
     {
@@ -145,6 +241,8 @@ final class Steam
 
     /**
      * Saturation pressure (MPa) at temperature (K).
+     *
+     * @throws OutOfRangeException
      */
     public static function saturationPressure(float $temperature): float
     {
@@ -153,6 +251,8 @@ final class Steam
 
     /**
      * Saturation temperature (K) at pressure (MPa).
+     *
+     * @throws OutOfRangeException
      */
     public static function saturationTemperature(float $pressure): float
     {
@@ -161,6 +261,8 @@ final class Steam
 
     /**
      * The single-phase region of pressure (MPa) and temperature (K).
+     *
+     * @throws OutOfRangeException
      */
     public static function region(float $pressure, float $temperature): Region
     {

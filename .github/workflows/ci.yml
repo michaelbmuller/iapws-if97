@@ -37,6 +37,9 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
+      - name: Validate composer.json
+        run: composer validate --strict
+
       - name: Install Composer dependencies
         run: composer update -q --no-ansi --no-interaction --no-progress
 

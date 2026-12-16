@@ -20,6 +20,5 @@ IAPWS R7-97(2012) or another IF97 implementation. Include the package and PHP ve
 
 4. Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
 
-Changes to the public API (`Steam`, `BackwardEquations`, `State`, `Region`, `Constants`, the
-exceptions, and `Region3::stateAtDensity()`) follow semantic versioning. Classes and methods marked `@internal`
-can change freely.
+Changes to the public API (`Steam`, `State`, `Region`, `Constants`, and the exceptions) follow
+semantic versioning. Classes and methods marked `@internal` can change freely.

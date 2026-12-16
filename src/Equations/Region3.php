@@ -14,7 +14,7 @@ use IapwsIf97\State;
  * Region 3 is density based, so states at pressure and temperature are found by solving
  * p(ρ, T) = p on the liquid or the vapor branch of the isotherm.
  *
- * Only stateAtDensity() is part of the public API.
+ * @internal Not part of the public API; it may change in any release.
  */
 final class Region3
 {
@@ -85,6 +85,8 @@ final class Region3
      * liquid and vapor densities gives the metastable or unstable single-phase values of
      * Eq. (28), not a two-phase mixture.
      *
+     * @internal Use Steam::nearCriticalFromDensityAndTemperature().
+     *
      * @throws OutOfRangeException
      */
     public static function stateAtDensity(float $density, float $temperature): State
@@ -93,7 +95,10 @@ final class Region3
             throw new OutOfRangeException('Density '.var_export($density, true).' kg/m³ is not a positive number.');
         }
 
-        if (! ($temperature >= Constants::REGION_1_MAXIMUM_TEMPERATURE && $temperature <= Boundary23::temperature(Constants::MAXIMUM_PRESSURE))) {
+        // Eq. (6) gives 863.149 999 999 99 K at 100 MPa, so allow the boundary tolerance.
+        $highestTemperature = Boundary23::temperature(Constants::MAXIMUM_PRESSURE) * (1.0 + self::BOUNDARY_TOLERANCE);
+
+        if (! ($temperature >= Constants::REGION_1_MAXIMUM_TEMPERATURE && $temperature <= $highestTemperature)) {
             throw new OutOfRangeException('Temperature '.var_export($temperature, true).' K is outside region 3, 623.15 K to 863.15 K.');
         }
 

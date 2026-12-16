@@ -1,25 +1,19 @@
 <?php
 
-namespace IapwsIf97;
+namespace IapwsIf97\Equations;
 
-use IapwsIf97\Equations\Boundary23;
-use IapwsIf97\Equations\Region1;
-use IapwsIf97\Equations\Region1Backward;
-use IapwsIf97\Equations\Region2;
-use IapwsIf97\Equations\Region2Backward;
-use IapwsIf97\Equations\Region4;
+use IapwsIf97\Constants;
 use IapwsIf97\Exceptions\OutOfRangeException;
+use IapwsIf97\Region;
+use IapwsIf97\State;
 
 /**
  * The IAPWS-IF97 backward equations T(p, h) and T(p, s) for regions 1 and 2.
  *
- * The backward equations give the temperature without iteration. They agree with the basic
- * equations within 25 mK in region 1 and subregion 2c and 10 mK in subregions 2a and 2b, so use
- * them to match other IF97 software that uses them, or for speed. Steam::fromPressureAndEnthalpy()
- * and Steam::fromPressureAndEntropy() solve the basic equations instead, and cover regions 3, 4,
- * and 5 too.
+ * Chooses region 1 or 2 from the basic equations at the region boundaries, then applies that
+ * region's backward equation.
  *
- * Units: pressure MPa, temperature K, specific enthalpy kJ/kg, specific entropy kJ/(kg·K).
+ * @internal Use the Steam::backward*() methods.
  */
 final class BackwardEquations
 {
@@ -101,8 +95,9 @@ final class BackwardEquations
         $region1Boundary = Region4::saturationPressure(Constants::REGION_1_MAXIMUM_TEMPERATURE);
 
         if ($pressure >= Constants::MINIMUM_SATURATION_PRESSURE) {
+            // Eq. (31) gives 273.149 999 99 K at the lowest pressure, below the region's floor.
             $highestTemperature = $pressure < $region1Boundary
-                ? Region4::saturationTemperature($pressure)
+                ? max(Region4::saturationTemperature($pressure), Constants::MINIMUM_TEMPERATURE)
                 : Constants::REGION_1_MAXIMUM_TEMPERATURE;
 
             if ($value >= $property(Region1::state($pressure, Constants::MINIMUM_TEMPERATURE))

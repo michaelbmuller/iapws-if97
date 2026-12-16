@@ -15,8 +15,6 @@ composer require michaelbmuller/iapws-if97
 ## Usage
 
 ```php
-use IapwsIf97\BackwardEquations;
-use IapwsIf97\Equations\Region3;
 use IapwsIf97\Steam;
 
 $state = Steam::fromPressureAndTemperature(pressure: 3.0, temperature: 500.0);
@@ -32,11 +30,11 @@ Steam::fromTemperatureAndQuality(373.15, 0.0);
 [$liquid, $vapor] = Steam::saturatedStatesAtPressure(20.0);
 Steam::saturationPressure(373.15);
 Steam::saturationTemperature(0.101325);
-Region3::stateAtDensity(density: 500.0, temperature: 650.0); // region 3 at density and temperature
+Steam::nearCriticalFromDensityAndTemperature(500.0, 650.0); // region 3, Eq. (28)
 Steam::metastableVaporFromPressureAndTemperature(1.0, 440.0); // supercooled vapor, Eq. (18)
 
-BackwardEquations::temperatureFromPressureAndEnthalpy(3.0, 500.0); // 391.799 K, Eq. (11)
-BackwardEquations::stateFromPressureAndEntropy(8.0, 6.0); // region 2 at the Eq. (26) temperature
+Steam::backwardTemperatureFromPressureAndEnthalpy(3.0, 500.0); // 391.799 K, Eq. (11)
+Steam::backwardStateFromPressureAndEntropy(8.0, 6.0); // region 2 at the Eq. (26) temperature
 ```
 
 Units are MPa, K, kJ/kg, kJ/(kg·K), m³/kg, kg/m³, and m/s. Each `State` has the pressure,
@@ -56,13 +54,14 @@ heat capacities or speed of sound.
   Tables 23 and 28).
 - 273.15 K to 1073.15 K up to 100 MPa, and 1073.15 K to 2273.15 K up to 50 MPa. States outside this
   range, including NaN or infinite inputs, throw `IapwsIf97\Exceptions\OutOfRangeException`; a vapor
-  quality outside 0 to 1 throws `IapwsIf97\Exceptions\InvalidArgumentException`; and a solver that
-  fails to converge throws `IapwsIf97\Exceptions\ConvergenceException`. All three implement
-  `IapwsIf97\Exceptions\ExceptionInterface`, so one `catch` handles any of them.
+  quality outside 0 to 1, or NaN, throws `IapwsIf97\Exceptions\InvalidArgumentException`; and a
+  solver that fails to converge throws `IapwsIf97\Exceptions\ConvergenceException`. All three
+  implement `IapwsIf97\Exceptions\ExceptionInterface`, so one `catch` handles any of them.
 - `Steam::fromPressureAndEnthalpy()` and `Steam::fromPressureAndEntropy()` solve the basic
   equations, so they're consistent with them everywhere, including regions 3 and 5 and two-phase
-  states. `BackwardEquations` gives the IF97 backward-equation results for regions 1 and 2, to
-  match other IF97 software that uses them; they differ from the basic equations by at most 25 mK.
+  states. The `Steam::backward*()` methods give the IF97 backward-equation results for regions 1
+  and 2, to match other IF97 software that uses them; they differ from the basic equations by at
+  most 25 mK.
 - The metastable-vapor equation covers the triple-point pressure to 10 MPa, from the
   saturated-vapor line to the 5 % equilibrium moisture line.
 
@@ -71,9 +70,10 @@ for region 3, p(h,s), v(p,T) for region 3, and transport properties.
 
 ## Public API
 
-`Steam`, `BackwardEquations`, `State`, `Region`, `Constants`, the exceptions, and
-`Region3::stateAtDensity()` are the public API and follow semantic versioning. Everything marked `@internal`, including the other
-equation classes and the `State` constructor, may change in any release.
+`Steam`, `State`, `Region`, `Constants`, and the exceptions are the public API and follow semantic
+versioning; every calculation starts from a `Steam` method. Everything marked `@internal`,
+including the classes in `IapwsIf97\Equations` and `IapwsIf97\Support` and the `State`
+constructor, may change in any release.
 
 ## Testing
 

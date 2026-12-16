@@ -2,7 +2,6 @@
 
 namespace IapwsIf97\Tests;
 
-use IapwsIf97\BackwardEquations;
 use IapwsIf97\Equations\Boundary23;
 use IapwsIf97\Equations\Region1;
 use IapwsIf97\Equations\Region2;
@@ -103,7 +102,7 @@ class VerificationTest extends TestCase
     #[DataProvider('region3Values')]
     public function test_region_3_matches_table_33(float $density, float $temperature, array $expected): void
     {
-        $state = Region3::stateAtDensity($density, $temperature);
+        $state = Steam::nearCriticalFromDensityAndTemperature($density, $temperature);
 
         $this->assertRelativelyEquals($expected['p'], $state->pressure, 'p');
         $this->assertRelativelyEquals($expected['h'], $state->specificEnthalpy, 'h');
@@ -195,7 +194,7 @@ class VerificationTest extends TestCase
     #[DataProvider('backwardEnthalpyValues')]
     public function test_backward_temperatures_from_enthalpy_match_tables_7_and_24(float $pressure, float $enthalpy, float $temperature): void
     {
-        $this->assertRelativelyEquals($temperature, BackwardEquations::temperatureFromPressureAndEnthalpy($pressure, $enthalpy), 'T');
+        $this->assertRelativelyEquals($temperature, Steam::backwardTemperatureFromPressureAndEnthalpy($pressure, $enthalpy), 'T');
     }
 
     /**
@@ -224,7 +223,7 @@ class VerificationTest extends TestCase
     #[DataProvider('backwardEntropyValues')]
     public function test_backward_temperatures_from_entropy_match_tables_9_and_29(float $pressure, float $entropy, float $temperature): void
     {
-        $this->assertRelativelyEquals($temperature, BackwardEquations::temperatureFromPressureAndEntropy($pressure, $entropy), 'T');
+        $this->assertRelativelyEquals($temperature, Steam::backwardTemperatureFromPressureAndEntropy($pressure, $entropy), 'T');
     }
 
     public function test_boundary_2bc_matches_its_verification_point(): void

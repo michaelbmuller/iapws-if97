@@ -294,9 +294,12 @@ class SteamTest extends TestCase
 
     public function test_region_3_states_at_density_accept_states_on_the_region_boundary(): void
     {
+        // At 863.15 K region 3 narrows to the single point at 100 MPa on the B23 line.
+        $this->assertEqualsWithDelta(100.0, Steam::nearCriticalFromDensityAndTemperature(Region3::density(100.0, 863.15), 863.15)->pressure, 1e-9);
+
         $state = Steam::fromPressureAndTemperature(Constants::MAXIMUM_PRESSURE, 700.0);
 
-        $this->assertEqualsWithDelta(Constants::MAXIMUM_PRESSURE, Region3::stateAtDensity($state->density, 700.0)->pressure, 1e-9);
+        $this->assertEqualsWithDelta(Constants::MAXIMUM_PRESSURE, Steam::nearCriticalFromDensityAndTemperature($state->density, 700.0)->pressure, 1e-9);
     }
 
     /**
@@ -320,7 +323,7 @@ class SteamTest extends TestCase
     {
         $this->expectException(OutOfRangeException::class);
 
-        Region3::stateAtDensity($density, $temperature);
+        Steam::nearCriticalFromDensityAndTemperature($density, $temperature);
     }
 
     public function test_it_rejects_enthalpy_beyond_the_range_of_validity(): void
