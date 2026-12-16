@@ -8,7 +8,8 @@ namespace IapwsIf97;
  * SuperheatedVapor is region 2, which also covers supercritical states below the B23 boundary,
  * up to 100 MPa and 1073.15 K, and the metastable (supercooled) vapor of
  * Steam::metastableVaporFromPressureAndTemperature(). NearCritical is region 3, which includes
- * subcritical liquid and vapor between 623.15 K and the critical point.
+ * subcritical liquid and vapor between 623.15 K and the critical point. State::$phase gives the
+ * physical phase.
  */
 enum Region: int
 {

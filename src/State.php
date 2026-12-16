@@ -8,10 +8,17 @@ namespace IapwsIf97;
  * Units: pressure MPa, temperature K, specific volume m³/kg, density kg/m³, energies kJ/kg,
  * entropy and heat capacities kJ/(kg·K), speed of sound m/s. Two-phase states have a vapor
  * quality between 0 and 1 and no heat capacities or speed of sound.
+ *
+ * The region is the IF97 region whose equation gives the state; the phase is the physical phase.
+ * They differ in name where a region spans phases: region 2 (Region::SuperheatedVapor) also covers
+ * supercritical states, and region 3 (Region::NearCritical) covers liquid, vapor, and
+ * supercritical states.
  */
 final readonly class State
 {
     public float $density;
+
+    public Phase $phase;
 
     /**
      * @internal States come from Steam; constructing one directly is not part of the public API.
@@ -30,6 +37,12 @@ final readonly class State
         public ?float $quality = null,
     ) {
         $this->density = 1.0 / $specificVolume;
+        $this->phase = match (true) {
+            $region === Region::TwoPhase => Phase::TwoPhase,
+            $temperature < Constants::CRITICAL_TEMPERATURE => $this->density >= Constants::CRITICAL_DENSITY ? Phase::Liquid : Phase::Vapor,
+            $pressure >= Constants::CRITICAL_PRESSURE => Phase::Supercritical,
+            default => Phase::Vapor,
+        };
     }
 
     /**

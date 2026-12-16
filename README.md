@@ -49,11 +49,13 @@ Steam::fromTemperatureAndDensity(373.15, 1.0)->quality; // 0.598
 Steam::fromEntropyAndQuality(6.0, 0.8);          // 394.56 K
 ```
 
-Temperature and density, enthalpy and entropy, enthalpy and density, and entropy and density
-always fix a single state. The other pairs can match more than one state, and then the method
-throws `IapwsIf97\Exceptions\AmbiguousStateException` rather than choose one; its `states`
-property lists every match. For example, at 300 K an enthalpy of 120 kJ/kg belongs both to a wet
-mixture at 3.54 kPa and to compressed liquid at 8.09 MPa:
+Nine pairs always fix a single state: pressure with temperature, enthalpy, entropy, or quality;
+temperature with quality or density; and enthalpy and entropy, enthalpy and density, and entropy and
+density. The other six, pressure and density, temperature with enthalpy or entropy, and quality with
+enthalpy, entropy, or density, can match more than one state, and then the method throws
+`IapwsIf97\Exceptions\AmbiguousStateException` rather than choose one; its `states` property lists
+every match. For example, at 300 K an enthalpy of 120 kJ/kg belongs both to a wet mixture at
+3.54 kPa and to compressed liquid at 8.09 MPa:
 
 ```php
 use IapwsIf97\Exceptions\AmbiguousStateException;
@@ -72,8 +74,14 @@ matches; then `states` holds the lowest and highest of them.
 
 Units are MPa, K, kJ/kg, kJ/(kg·K), m³/kg, kg/m³, and m/s. Each `State` has the pressure,
 temperature, specific volume, density, specific internal energy, enthalpy, entropy, isobaric and
-isochoric heat capacities, speed of sound, region, and vapor quality. Two-phase states have no
-heat capacities or speed of sound.
+isochoric heat capacities, speed of sound, region, phase, and vapor quality. Two-phase states have
+no heat capacities or speed of sound.
+
+The region is the IF97 region whose equation gives the state, and the phase is the physical phase:
+`Phase::Liquid`, `Vapor`, `Supercritical`, or `TwoPhase`. They differ where a region spans phases,
+so test the phase, not the region, for liquid or vapor: region 2 (`Region::SuperheatedVapor`) also
+covers supercritical states, and region 3 (`Region::NearCritical`) covers liquid, vapor, and
+supercritical states.
 
 ## Coverage
 
@@ -93,6 +101,9 @@ heat capacities or speed of sound.
   `IapwsIf97\Exceptions\AmbiguousStateException`, a subclass of `InvalidArgumentException`; and a
   solver that fails to converge throws `IapwsIf97\Exceptions\ConvergenceException`. All of them
   implement `IapwsIf97\Exceptions\ExceptionInterface`, so one `catch` handles any of them.
+  `OutOfRangeException` extends PHP's `\OutOfRangeException` and `InvalidArgumentException` (with
+  `AmbiguousStateException`) extends `\InvalidArgumentException`, both `\LogicException`s;
+  `ConvergenceException` extends `\RuntimeException`.
 - States not given by pressure and temperature are solved from the basic equations, so they're
   consistent with them everywhere, including regions 3 and 5 and two-phase states. Within about
   3 Pa of the critical pressure, where the saturation equations and region 3 disagree slightly, the
@@ -110,10 +121,10 @@ for region 3, p(h,s), v(p,T) for region 3, and transport properties.
 
 ## Public API
 
-`Steam`, `State`, `Region`, `Constants`, and the exceptions are the public API and follow semantic
-versioning; every calculation starts from a `Steam` method. Everything marked `@internal`,
-including the classes in `IapwsIf97\Equations` and `IapwsIf97\Support` and the `State`
-constructor, may change in any release.
+`Steam`, `State`, `Region`, `Phase`, `Constants`, and the exceptions are the public API and follow
+semantic versioning; every calculation starts from a `Steam` method. Everything marked
+`@internal`, including the classes in `IapwsIf97\Equations` and `IapwsIf97\Support` and the
+`State` constructor, may change in any release.
 
 ## Testing
 

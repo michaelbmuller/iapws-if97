@@ -117,7 +117,7 @@ class BoundaryConsistencyTest extends TestCase
     {
         $pressure = Region4::saturationPressure($temperature);
 
-        [$liquid, $vapor] = $temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE
+        [$liquid, $vapor] = $temperature <= Constants::MAXIMUM_TEMPERATURE_REGION_1
             ? [Region1::state($pressure, $temperature), Region2::state($pressure, $temperature)]
             : [Region3::state($pressure, $temperature, liquid: true), Region3::state($pressure, $temperature, liquid: false)];
 

@@ -3,7 +3,6 @@
 namespace IapwsIf97\Support;
 
 use IapwsIf97\Exceptions\ConvergenceException;
-use IapwsIf97\Exceptions\InvalidArgumentException;
 
 /**
  * Bracketed root finding with Brent's method.
@@ -38,7 +37,8 @@ final class RootFinder
         }
 
         if (($lowerValue > 0.0) === ($upperValue > 0.0)) {
-            throw new InvalidArgumentException('The root is not bracketed.');
+            // Callers always bracket the root, so this is a bug in the package, not bad input.
+            throw new \LogicException('The root is not bracketed.');
         }
 
         $a = $lower;

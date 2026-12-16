@@ -92,13 +92,13 @@ final class BackwardEquations
         }
 
         $property = fn (State $state): float => $propertyName === 'enthalpy' ? $state->specificEnthalpy : $state->specificEntropy;
-        $region1Boundary = Region4::saturationPressure(Constants::REGION_1_MAXIMUM_TEMPERATURE);
+        $region1Boundary = Region4::saturationPressure(Constants::MAXIMUM_TEMPERATURE_REGION_1);
 
         if ($pressure >= Constants::MINIMUM_SATURATION_PRESSURE) {
             // Eq. (31) gives 273.149 999 99 K at the lowest pressure, below the region's floor.
             $highestTemperature = $pressure < $region1Boundary
                 ? max(Region4::saturationTemperature($pressure), Constants::MINIMUM_TEMPERATURE)
-                : Constants::REGION_1_MAXIMUM_TEMPERATURE;
+                : Constants::MAXIMUM_TEMPERATURE_REGION_1;
 
             if ($value >= $property(Region1::state($pressure, Constants::MINIMUM_TEMPERATURE))
                 && $value <= $property(Region1::state($pressure, $highestTemperature))) {

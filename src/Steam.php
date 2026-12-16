@@ -144,7 +144,8 @@ final class Steam
 
         [$liquid, $vapor] = self::saturatedStatesAtPressure($pressure);
 
-        return State::mixture($liquid, $vapor, $quality);
+        // Adding 0.0 turns a quality of -0.0 into 0.0.
+        return State::mixture($liquid, $vapor, $quality + 0.0);
     }
 
     /**
@@ -160,7 +161,8 @@ final class Steam
 
         [$liquid, $vapor] = self::saturatedStatesAtTemperature($temperature);
 
-        return State::mixture($liquid, $vapor, $quality);
+        // Adding 0.0 turns a quality of -0.0 into 0.0.
+        return State::mixture($liquid, $vapor, $quality + 0.0);
     }
 
     /**
@@ -348,8 +350,9 @@ final class Steam
         $saturationTemperature = Region4::saturationTemperature($pressure);
 
         // The 5 % moisture line below, not 273.15 K, is the low-temperature limit: at low
-        // pressures it lies tens of kelvins below 273.15 K.
-        if (! ($temperature > 0.0 && $temperature <= $saturationTemperature)) {
+        // pressures it lies tens of kelvins below 273.15 K. Eq. (31) can round a hair below the
+        // saturation temperature, such as 273.159 999 999 76 K at the triple point, so allow for it.
+        if (! ($temperature > 0.0 && $temperature <= $saturationTemperature * (1.0 + 1e-12))) {
             throw new OutOfRangeException('Temperature '.var_export($temperature, true)." K is above the saturation temperature, {$saturationTemperature} K, at {$pressure} MPa, or not positive.");
         }
 
@@ -419,6 +422,9 @@ final class Steam
     /**
      * The saturated liquid and saturated vapor at pressure (MPa).
      *
+     * They are single-phase states of their regions with a null quality; for the same states
+     * as two-phase mixtures of quality 0 and 1, use fromPressureAndQuality().
+     *
      * @return array{State, State}
      *
      * @throws OutOfRangeException
@@ -431,6 +437,9 @@ final class Steam
 
     /**
      * The saturated liquid and saturated vapor at temperature (K).
+     *
+     * They are single-phase states of their regions with a null quality; for the same states
+     * as two-phase mixtures of quality 0 and 1, use fromTemperatureAndQuality().
      *
      * @return array{State, State}
      *
@@ -480,7 +489,7 @@ final class Steam
             return Region::HighTemperature;
         }
 
-        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
+        if ($temperature <= Constants::MAXIMUM_TEMPERATURE_REGION_1) {
             return $pressure >= Region4::saturationPressure($temperature)
                 ? Region::CompressedLiquid
                 : Region::SuperheatedVapor;

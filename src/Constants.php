@@ -47,7 +47,7 @@ final class Constants
     public const float MAXIMUM_PRESSURE_REGION_5 = 50.0;
 
     /** Highest temperature of region 1 and lowest temperature of region 3, K. */
-    public const float REGION_1_MAXIMUM_TEMPERATURE = 623.15;
+    public const float MAXIMUM_TEMPERATURE_REGION_1 = 623.15;
 
     /** Lowest saturation pressure, at 273.15 K, MPa. */
     public const float MINIMUM_SATURATION_PRESSURE = 0.000611212677;

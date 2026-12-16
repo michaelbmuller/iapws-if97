@@ -210,10 +210,16 @@ final class StatePairsTest extends TestCase
         $this->assertGreaterThan(623.15, $state->temperature);
     }
 
+    public function test_quality_of_negative_zero_is_zero(): void
+    {
+        $this->assertSame(0.0, Steam::fromPressureAndQuality(1.0, -0.0)->quality);
+        $this->assertSame('0.0', var_export(Steam::fromTemperatureAndQuality(400.0, -0.0)->quality, true));
+    }
+
     public function test_ambiguous_pairs_say_which_states_match(): void
     {
         $this->expectException(AmbiguousStateException::class);
-        $this->expectExceptionMessageMatches('/match 2 states.*two-phase.*compressed liquid/');
+        $this->expectExceptionMessageMatches('/match 2 states.*two-phase.*liquid/');
 
         Steam::fromTemperatureAndEnthalpy(300.0, Steam::fromPressureAndTemperature(10.0, 300.0)->specificEnthalpy);
     }

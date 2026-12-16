@@ -36,7 +36,7 @@ class BackwardEquationsTest extends TestCase
         $largest = ['enthalpy' => 0.0, 'entropy' => 0.0];
 
         for ($sample = 0; $sample < self::SAMPLES; $sample++) {
-            $temperature = $this->random(Constants::MINIMUM_TEMPERATURE, Constants::REGION_1_MAXIMUM_TEMPERATURE);
+            $temperature = $this->random(Constants::MINIMUM_TEMPERATURE, Constants::MAXIMUM_TEMPERATURE_REGION_1);
             $pressure = $this->random(Region4::saturationPressure($temperature), Constants::MAXIMUM_PRESSURE);
             $state = Region1::state($pressure, $temperature);
 
@@ -55,7 +55,7 @@ class BackwardEquationsTest extends TestCase
 
         for ($sample = 0; $sample < 3 * self::SAMPLES; $sample++) {
             $pressure = exp($this->random(log(Constants::MINIMUM_SATURATION_PRESSURE), log(Constants::MAXIMUM_PRESSURE)));
-            $lowestTemperature = $pressure <= Region4::saturationPressure(Constants::REGION_1_MAXIMUM_TEMPERATURE)
+            $lowestTemperature = $pressure <= Region4::saturationPressure(Constants::MAXIMUM_TEMPERATURE_REGION_1)
                 ? Region4::saturationTemperature($pressure)
                 : Boundary23::temperature($pressure);
             $temperature = $this->random($lowestTemperature, Constants::MAXIMUM_TEMPERATURE_REGIONS_1_TO_3);
@@ -207,5 +207,13 @@ class BackwardEquationsTest extends TestCase
     private function random(float $lowest, float $highest): float
     {
         return $lowest + ($highest - $lowest) * mt_rand() / mt_getrandmax();
+    }
+
+    public function test_metastable_vapor_accepts_the_triple_point(): void
+    {
+        // Eq. (31) gives 273.159 999 999 76 K at the triple-point pressure.
+        $state = Steam::metastableVaporFromPressureAndTemperature(Constants::TRIPLE_POINT_PRESSURE, Constants::TRIPLE_POINT_TEMPERATURE);
+
+        $this->assertEqualsWithDelta(Constants::TRIPLE_POINT_TEMPERATURE, $state->temperature, 1e-12);
     }
 }

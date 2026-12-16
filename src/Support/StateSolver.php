@@ -12,6 +12,7 @@ use IapwsIf97\Equations\Region5;
 use IapwsIf97\Exceptions\AmbiguousStateException;
 use IapwsIf97\Exceptions\ConvergenceException;
 use IapwsIf97\Exceptions\OutOfRangeException;
+use IapwsIf97\Phase;
 use IapwsIf97\Region;
 use IapwsIf97\State;
 
@@ -51,12 +52,12 @@ final class StateSolver
         }
 
         if ($liquidSide) {
-            return $temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE
+            return $temperature <= Constants::MAXIMUM_TEMPERATURE_REGION_1
                 ? Region1::state($pressure, $temperature)
                 : Region3::state($pressure, $temperature, liquid: true);
         }
 
-        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
+        if ($temperature <= Constants::MAXIMUM_TEMPERATURE_REGION_1) {
             return Region2::state($pressure, $temperature);
         }
 
@@ -79,7 +80,7 @@ final class StateSolver
             return Region5::state($pressure, $temperature);
         }
 
-        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
+        if ($temperature <= Constants::MAXIMUM_TEMPERATURE_REGION_1) {
             return $pressure >= Region4::saturationPressure($temperature)
                 ? Region1::state($pressure, $temperature)
                 : Region2::state($pressure, $temperature);
@@ -97,7 +98,7 @@ final class StateSolver
      */
     public static function saturatedStates(float $pressure, float $temperature): array
     {
-        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
+        if ($temperature <= Constants::MAXIMUM_TEMPERATURE_REGION_1) {
             return [Region1::state($pressure, $temperature), Region2::state($pressure, $temperature)];
         }
 
@@ -325,7 +326,7 @@ final class StateSolver
         if (count($roots) > 1) {
             $roots = array_values(array_filter(
                 $roots,
-                fn (float $root): bool => abs($root - Constants::REGION_1_MAXIMUM_TEMPERATURE) > 1e-6 || abs($valueAt($root)) <= $slack,
+                fn (float $root): bool => abs($root - Constants::MAXIMUM_TEMPERATURE_REGION_1) > 1e-6 || abs($valueAt($root)) <= $slack,
             )) ?: $roots;
         }
 
@@ -402,13 +403,9 @@ final class StateSolver
 
     private static function describe(State $state): string
     {
-        $phase = match ($state->region) {
-            Region::TwoPhase => 'two-phase, vapor quality '.round($state->quality ?? 0.0, 6),
-            Region::CompressedLiquid => 'compressed liquid',
-            Region::SuperheatedVapor => 'vapor',
-            Region::NearCritical => 'region 3',
-            Region::HighTemperature => 'region 5',
-        };
+        $phase = $state->phase === Phase::TwoPhase
+            ? 'two-phase, vapor quality '.round($state->quality ?? 0.0, 6)
+            : $state->phase->value;
 
         return sprintf('%.6g MPa and %.6g K (%s)', $state->pressure, $state->temperature, $phase);
     }
@@ -439,7 +436,7 @@ final class StateSolver
             $liquidSide = $density > $liquid->density;
         }
 
-        if ($temperature <= Constants::REGION_1_MAXIMUM_TEMPERATURE) {
+        if ($temperature <= Constants::MAXIMUM_TEMPERATURE_REGION_1) {
             return $liquidSide === true
                 ? self::isothermPressure($temperature, $density, Region4::saturationPressure($temperature), Constants::MAXIMUM_PRESSURE, true)
                 : self::isothermPressure($temperature, $density, null, Region4::saturationPressure($temperature), false);
