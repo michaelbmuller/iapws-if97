@@ -15,6 +15,7 @@ composer require michaelbmuller/iapws-if97
 ## Usage
 
 ```php
+use IapwsIf97\Equations\Region3;
 use IapwsIf97\Steam;
 
 $state = Steam::fromPressureAndTemperature(pressure: 3.0, temperature: 500.0);
@@ -30,9 +31,6 @@ Steam::fromTemperatureAndQuality(373.15, 0.0);
 [$liquid, $vapor] = Steam::saturatedStatesAtPressure(20.0);
 Steam::saturationPressure(373.15);
 Steam::saturationTemperature(0.101325);
-
-use IapwsIf97\Equations\Region3;
-
 Region3::stateAtDensity(density: 500.0, temperature: 650.0); // region 3 at density and temperature
 ```
 
