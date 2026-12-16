@@ -144,8 +144,7 @@ final class Steam
 
         [$liquid, $vapor] = self::saturatedStatesAtPressure($pressure);
 
-        // Adding 0.0 turns a quality of -0.0 into 0.0.
-        return State::mixture($liquid, $vapor, $quality + 0.0);
+        return State::mixture($liquid, $vapor, $quality);
     }
 
     /**
@@ -161,8 +160,7 @@ final class Steam
 
         [$liquid, $vapor] = self::saturatedStatesAtTemperature($temperature);
 
-        // Adding 0.0 turns a quality of -0.0 into 0.0.
-        return State::mixture($liquid, $vapor, $quality + 0.0);
+        return State::mixture($liquid, $vapor, $quality);
     }
 
     /**

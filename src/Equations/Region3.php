@@ -127,7 +127,7 @@ final class Region3
 
         // Report the requested pressure rather than the one recomputed from the solved density,
         // which differs by round-off and could fall just outside 100 MPa.
-        return StateSolver::withPressure($state, $pressure);
+        return StateSolver::modified($state, pressure: $pressure);
     }
 
     /**

@@ -98,11 +98,13 @@ final class StateSolver
      */
     public static function saturatedStates(float $pressure, float $temperature): array
     {
-        if ($temperature <= Constants::MAXIMUM_TEMPERATURE_REGION_1) {
-            return [Region1::state($pressure, $temperature), Region2::state($pressure, $temperature)];
-        }
+        $states = $temperature <= Constants::MAXIMUM_TEMPERATURE_REGION_1
+            ? [Region1::state($pressure, $temperature), Region2::state($pressure, $temperature)]
+            : [Region3::state($pressure, $temperature, liquid: true), Region3::state($pressure, $temperature, liquid: false)];
 
-        return [Region3::state($pressure, $temperature, liquid: true), Region3::state($pressure, $temperature, liquid: false)];
+        // Within about 3e-5 K of the critical point both densities can exceed the critical
+        // density, which would make both look liquid, so the phases are set explicitly.
+        return [self::modified($states[0], phase: Phase::Liquid), self::modified($states[1], phase: Phase::Vapor)];
     }
 
     /**
@@ -471,17 +473,17 @@ final class StateSolver
         $state = Region3::stateAtDensity($density, $temperature);
 
         // A density within the slack of the 100 MPa density gives a pressure just above 100 MPa.
-        return $state->pressure > Constants::MAXIMUM_PRESSURE ? self::withPressure($state, Constants::MAXIMUM_PRESSURE) : $state;
+        return $state->pressure > Constants::MAXIMUM_PRESSURE ? self::modified($state, pressure: Constants::MAXIMUM_PRESSURE) : $state;
     }
 
     /**
-     * The state with its pressure replaced, for round-off at the range limit.
+     * The state with its pressure replaced, for round-off at the range limit, or its phase set.
      */
-    public static function withPressure(State $state, float $pressure): State
+    public static function modified(State $state, ?float $pressure = null, ?Phase $phase = null): State
     {
         return new State(
             region: $state->region,
-            pressure: $pressure,
+            pressure: $pressure ?? $state->pressure,
             temperature: $state->temperature,
             specificVolume: $state->specificVolume,
             specificInternalEnergy: $state->specificInternalEnergy,
@@ -491,6 +493,7 @@ final class StateSolver
             isochoricHeatCapacity: $state->isochoricHeatCapacity,
             speedOfSound: $state->speedOfSound,
             quality: $state->quality,
+            phase: $phase ?? ($pressure === null ? $state->phase : null),
         );
     }
 

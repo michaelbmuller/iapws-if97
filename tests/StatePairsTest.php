@@ -212,8 +212,10 @@ final class StatePairsTest extends TestCase
 
     public function test_quality_of_negative_zero_is_zero(): void
     {
-        $this->assertSame(0.0, Steam::fromPressureAndQuality(1.0, -0.0)->quality);
+        $this->assertSame('0.0', var_export(Steam::fromPressureAndQuality(1.0, -0.0)->quality, true));
         $this->assertSame('0.0', var_export(Steam::fromTemperatureAndQuality(400.0, -0.0)->quality, true));
+        $this->assertSame('0.0', var_export(Steam::fromEnthalpyAndQuality(800.0, -0.0)->quality, true));
+        $this->assertSame('0.0', var_export(Steam::fromQualityAndDensity(-0.0, 900.0)->quality, true));
     }
 
     public function test_ambiguous_pairs_say_which_states_match(): void

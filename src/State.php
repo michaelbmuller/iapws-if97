@@ -35,9 +35,10 @@ final readonly class State
         public ?float $isochoricHeatCapacity,
         public ?float $speedOfSound,
         public ?float $quality = null,
+        ?Phase $phase = null,
     ) {
         $this->density = 1.0 / $specificVolume;
-        $this->phase = match (true) {
+        $this->phase = $phase ?? match (true) {
             $region === Region::TwoPhase => Phase::TwoPhase,
             $temperature < Constants::CRITICAL_TEMPERATURE => $this->density >= Constants::CRITICAL_DENSITY ? Phase::Liquid : Phase::Vapor,
             $pressure >= Constants::CRITICAL_PRESSURE => Phase::Supercritical,
@@ -52,6 +53,8 @@ final readonly class State
      */
     public static function mixture(State $liquid, State $vapor, float $quality): self
     {
+        // Adding 0.0 turns a quality of -0.0 into 0.0.
+        $quality += 0.0;
         $mix = fn (float $liquidValue, float $vaporValue): float => $liquidValue + $quality * ($vaporValue - $liquidValue);
 
         return new self(

@@ -41,11 +41,16 @@ final class PhaseTest extends TestCase
 
     public function test_saturated_states_are_liquid_and_vapor_up_to_the_critical_point(): void
     {
-        foreach ([273.16, 400.0, 600.0, 640.0, 647.0, 647.09] as $temperature) {
+        foreach ([273.16, 400.0, 600.0, 640.0, 647.0, 647.09, 647.096 - 3e-5, 647.096 - 1e-6, 647.096] as $temperature) {
             [$liquid, $vapor] = Steam::saturatedStatesAtTemperature($temperature);
 
             $this->assertSame(Phase::Liquid, $liquid->phase, "{$temperature} K");
             $this->assertSame(Phase::Vapor, $vapor->phase, "{$temperature} K");
         }
+
+        [$liquid, $vapor] = Steam::saturatedStatesAtPressure(22.064 - 1e-6);
+
+        $this->assertSame(Phase::Liquid, $liquid->phase);
+        $this->assertSame(Phase::Vapor, $vapor->phase);
     }
 }
