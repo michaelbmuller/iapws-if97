@@ -83,6 +83,24 @@ so test the phase, not the region, for liquid or vapor: region 2 (`Region::Super
 covers supercritical states, and region 3 (`Region::NearCritical`) covers liquid, vapor, and
 supercritical states.
 
+### Other units
+
+For inputs and results in other units, such as psia, °F, and Btu/lb, use
+[iapws-if97-units](https://github.com/michaelbmuller/iapws-if97-units). It wraps this package with
+the same methods, taking and returning
+[unit values](https://github.com/michaelbmuller/unit-values) in any supported units:
+
+```php
+use IapwsIf97Units\SteamProperties;
+use UnitValues\UnitSystem;
+use UnitValues\UnitValue;
+
+$steam = new SteamProperties(UnitSystem::usCustomary());
+
+$steam->fromPressureAndTemperature(new UnitValue(435, 'psia'), new UnitValue(440, '°F'))->specificEnthalpy; // 419.04 Btu/lb
+$steam->from(pressure: new UnitValue(150, 'psig'), enthalpy: new UnitValue(1200, 'Btu/lb'))->temperature;  // 372.04 °F
+```
+
 ## Coverage
 
 - Every equation in the release: the basic equations for regions 1, 2, 3, and 5, the saturation
