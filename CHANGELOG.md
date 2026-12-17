@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-17
+
+### Changed
+
+- Tests fail on PHP deprecations and notices as well as warnings, so CI catches them before a new
+  PHP version turns them into errors.
+- The README links to [iapws-if97-units](https://github.com/michaelbmuller/iapws-if97-units) for
+  inputs and results in other units.
+
+The library itself is unchanged.
+
 ## [1.0.1] - 2026-12-16
 
 ### Changed
@@ -40,6 +51,7 @@ First release.
   properties that match more than one state, and `ConvergenceException` when a solver fails to
   converge, all implementing `ExceptionInterface`.
 
-[Unreleased]: https://github.com/michaelbmuller/iapws-if97/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/michaelbmuller/iapws-if97/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/michaelbmuller/iapws-if97/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/michaelbmuller/iapws-if97/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/michaelbmuller/iapws-if97/releases/tag/v1.0.0
