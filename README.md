@@ -1,6 +1,6 @@
 # IAPWS-IF97 for PHP
 
-[![Tests](https://github.com/michaelbmuller/iapws-if97/actions/workflows/ci.yml/badge.svg)](https://github.com/michaelbmuller/iapws-if97/actions/workflows/ci.yml)
+[![Tests](https://github.com/michaelbmuller/iapws-if97-php/actions/workflows/ci.yml/badge.svg)](https://github.com/michaelbmuller/iapws-if97-php/actions/workflows/ci.yml)
 [![Latest version](https://img.shields.io/packagist/v/michaelbmuller/iapws-if97)](https://packagist.org/packages/michaelbmuller/iapws-if97)
 [![PHP version](https://img.shields.io/packagist/dependency-v/michaelbmuller/iapws-if97/php)](https://packagist.org/packages/michaelbmuller/iapws-if97)
 [![License](https://img.shields.io/packagist/l/michaelbmuller/iapws-if97)](LICENSE)
@@ -86,12 +86,12 @@ supercritical states.
 ### Other units
 
 For inputs and results in other units, such as psia, °F, and Btu/lb, use
-[iapws-if97-units](https://github.com/michaelbmuller/iapws-if97-units). It wraps this package with
+[iapws-units](https://github.com/michaelbmuller/iapws-units-php). It wraps this package with
 the same methods, taking and returning
 [unit values](https://github.com/michaelbmuller/unit-values) in any supported units:
 
 ```php
-use IapwsIf97Units\SteamProperties;
+use IapwsUnits\SteamProperties;
 use UnitValues\UnitSystem;
 use UnitValues\UnitValue;
 
