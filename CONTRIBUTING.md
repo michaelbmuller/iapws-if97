@@ -2,7 +2,7 @@
 
 ## Reporting incorrect results
 
-Open a [bug report](https://github.com/michaelbmuller/iapws-if97/issues/new/choose) with the call
+Open a [bug report](https://github.com/michaelbmuller/iapws-if97-php/issues/new/choose) with the call
 you made, the result, and the value you expected and where it comes from, such as a table in
 IAPWS R7-97(2012) or another IF97 implementation. Include the package and PHP versions.
 

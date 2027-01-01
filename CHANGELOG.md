@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The GitHub repository is renamed to `iapws-if97-php`; the Composer package is still
+  `michaelbmuller/iapws-if97`.
+- The README links to iapws-units, the new name of iapws-if97-units.
+
+The library itself is unchanged.
+
 ## [1.0.2] - 2026-12-17
 
 ### Changed
@@ -51,7 +59,7 @@ First release.
   properties that match more than one state, and `ConvergenceException` when a solver fails to
   converge, all implementing `ExceptionInterface`.
 
-[Unreleased]: https://github.com/michaelbmuller/iapws-if97/compare/v1.0.2...HEAD
-[1.0.2]: https://github.com/michaelbmuller/iapws-if97/compare/v1.0.1...v1.0.2
-[1.0.1]: https://github.com/michaelbmuller/iapws-if97/compare/v1.0.0...v1.0.1
-[1.0.0]: https://github.com/michaelbmuller/iapws-if97/releases/tag/v1.0.0
+[Unreleased]: https://github.com/michaelbmuller/iapws-if97-php/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/michaelbmuller/iapws-if97-php/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/michaelbmuller/iapws-if97-php/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/michaelbmuller/iapws-if97-php/releases/tag/v1.0.0

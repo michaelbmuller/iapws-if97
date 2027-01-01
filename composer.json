@@ -12,16 +12,16 @@
         "steam tables",
         "backward equations"
     ],
-    "homepage": "https://github.com/michaelbmuller/iapws-if97",
+    "homepage": "https://github.com/michaelbmuller/iapws-if97-php",
     "authors": [
         {
             "name": "Michael B Muller"
         }
     ],
     "support": {
-        "issues": "https://github.com/michaelbmuller/iapws-if97/issues",
-        "source": "https://github.com/michaelbmuller/iapws-if97",
-        "security": "https://github.com/michaelbmuller/iapws-if97/security/policy"
+        "issues": "https://github.com/michaelbmuller/iapws-if97-php/issues",
+        "source": "https://github.com/michaelbmuller/iapws-if97-php",
+        "security": "https://github.com/michaelbmuller/iapws-if97-php/security/policy"
     },
     "require": {
         "php": "^8.3"
