@@ -10,7 +10,7 @@ All notable changes to this package are documented here. The format follows
 
 - The GitHub repository is renamed to `iapws-if97-php`; the Composer package is still
   `michaelbmuller/iapws-if97`.
-- The README links to iapws-units, the new name of iapws-if97-units.
+- The README links to iapws-95 and to iapws-units, the new name of iapws-if97-units.
 
 The library itself is unchanged.
 

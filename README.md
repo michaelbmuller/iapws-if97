@@ -74,8 +74,8 @@ matches; then `states` holds the lowest and highest of them.
 
 Units are MPa, K, kJ/kg, kJ/(kg·K), m³/kg, kg/m³, and m/s. Each `State` has the pressure,
 temperature, specific volume, density, specific internal energy, enthalpy, entropy, isobaric and
-isochoric heat capacities, speed of sound, region, phase, and vapor quality. Two-phase states have
-no heat capacities or speed of sound.
+isochoric heat capacities, speed of sound, region, phase, and vapor quality, with
+`specificGibbsEnergy()`. Two-phase states have no heat capacities or speed of sound.
 
 The region is the IF97 region whose equation gives the state, and the phase is the physical phase:
 `Phase::Liquid`, `Vapor`, `Supercritical`, or `TwoPhase`. They differ where a region spans phases,
@@ -100,6 +100,12 @@ $steam = new SteamProperties(UnitSystem::usCustomary());
 $steam->fromPressureAndTemperature(new UnitValue(435, 'psia'), new UnitValue(440, '°F'))->specificEnthalpy; // 419.04 Btu/lb
 $steam->from(pressure: new UnitValue(150, 'psig'), enthalpy: new UnitValue(1200, 'Btu/lb'))->temperature;  // 372.04 °F
 ```
+
+### Reference values and temperatures below 0 °C
+
+[iapws-95](https://github.com/michaelbmuller/iapws-95-php) has the same `from*And*()` methods for
+IAPWS-95, the scientific equation that IF97 was fitted to. It's slower, and covers vapor below 0 °C
+and pressures up to 1000 MPa.
 
 ## Coverage
 
